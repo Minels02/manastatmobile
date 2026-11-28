@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ManaStat Companion</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 <body>
   <div id="app">
@@ -480,6 +480,29 @@
             <button type="button" id="btn-search-tab-decks" class="search-mode-btn">Public Decks</button>
           </div>
 
+          <div id="search-deck-filters" class="search-deck-filters hidden">
+            <select id="search-deck-format-select" aria-label="Filter by format">
+              <option value="ALL">All Formats</option>
+              <option value="Commander">Commander</option>
+              <option value="Brawl">Brawl</option>
+              <option value="Standard">Standard</option>
+              <option value="Modern">Modern</option>
+              <option value="Pioneer">Pioneer</option>
+              <option value="Pauper">Pauper</option>
+              <option value="Legacy">Legacy</option>
+              <option value="Vintage">Vintage</option>
+              <option value="Draft / Sealed">Draft / Sealed</option>
+              <option value="Casual">Casual</option>
+            </select>
+            <input
+              id="search-deck-commander-input"
+              type="text"
+              class="hidden"
+              placeholder="Filter by Commander (optional)..."
+              autocomplete="off"
+            />
+          </div>
+
           <p id="global-search-status" class="status"></p>
           <div id="global-search-results" class="search-results-list"></div>
         </div>
@@ -884,6 +907,29 @@
         <button id="btn-logout" type="button" class="btn profile-logout-btn">Sign Out</button>
       </section>
 
+      <!-- MODAL: WISHLIST / SHOWCASE CARD DETAIL -->
+      <div id="wishlist-detail-modal" class="proposal-overlay hidden">
+        <div class="proposal-card card-detail-modal">
+          <div class="card-detail-top">
+            <div id="wl-detail-img-wrap" class="card-detail-img-wrap">
+              <img id="wl-detail-img" src="" alt="Card" class="card-preview-img" />
+              <span id="wl-detail-foil-badge" class="col-foil-overlay-badge hidden">✨ FOIL</span>
+            </div>
+            <div class="card-detail-head">
+              <h3 id="wl-detail-name">Card</h3>
+              <div id="wl-detail-mana" class="deck-card-mana"></div>
+              <p id="wl-detail-type" class="muted card-detail-type"></p>
+              <p id="wl-detail-set" class="muted card-detail-type"></p>
+            </div>
+          </div>
+
+          <div id="wl-detail-prices" class="wishlist-prices-grid"></div>
+          <div id="wl-detail-oracle" class="card-oracle-box"></div>
+          <p id="wl-detail-status" class="status"></p>
+          <button id="btn-close-wl-detail" type="button" class="btn primary">Close</button>
+        </div>
+      </div>
+
       <!-- BOTTOM NAVIGATION (6 TABS WITH ICONS + LABELS) -->
       <nav class="bottom-nav">
         <button class="nav-btn active" data-tab="tab-decks">
@@ -940,6 +986,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
