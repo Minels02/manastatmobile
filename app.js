@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.0";
+const APP_UI_VERSION = "v4.1";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -514,6 +514,50 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
   });
 });
 
+// Swipe left/right to switch bottom tabs
+let swipeStartX = 0;
+let swipeStartY = 0;
+let swipeAllowed = false;
+
+document.addEventListener("touchstart", (e) => {
+  if (!currentUser || e.touches.length !== 1) {
+    swipeAllowed = false;
+    return;
+  }
+  const target = e.target;
+  // Do not hijack swipe inside modals, inputs, horizontal scrollers, or scanner
+  const modalOpen = Array.from(document.querySelectorAll(".proposal-overlay")).some(
+    (m) => !m.classList.contains("hidden")
+  );
+  if (
+    modalOpen ||
+    target.closest("input, textarea, select, .trend-scroll-wrap, .format-filter-bar, .scanner-sets-panel")
+  ) {
+    swipeAllowed = false;
+    return;
+  }
+  swipeAllowed = true;
+  swipeStartX = e.touches[0].clientX;
+  swipeStartY = e.touches[0].clientY;
+}, { passive: true });
+
+document.addEventListener("touchend", (e) => {
+  if (!swipeAllowed || !e.changedTouches.length) return;
+  swipeAllowed = false;
+  const dx = e.changedTouches[0].clientX - swipeStartX;
+  const dy = e.changedTouches[0].clientY - swipeStartY;
+
+  if (Math.abs(dx) < 65 || Math.abs(dy) > 50 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+
+  const navBtns = Array.from(document.querySelectorAll(".bottom-nav .nav-btn"));
+  const curIdx = navBtns.findIndex((b) => b.classList.contains("active"));
+  if (curIdx === -1) return;
+
+  const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
+  if (nextIdx >= 0 && nextIdx < navBtns.length) {
+    navBtns[nextIdx].click();
+  }
+}, { passive: true });
 // Login
 $("btn-login")?.addEventListener("click", async () => {
   const email = ($("email")?.value || "").trim();
@@ -4153,13 +4197,45 @@ $("btn-send-group-invite")?.addEventListener("click", async () => {
 });
 
 // ---- SEARCH PAGE (INSTAGRAM-STYLE PLAYERS & PUBLIC DECKS) ----
+const STORAGE_RECENT_PROFILES_KEY = "manastat_recent_profiles_v1";
 let searchMode = "players"; // "players" | "decks"
 let globalSearchTimer = null;
 let lastSearchDecks = [];
 let publicProfileShowcase = [];
 let publicProfileWishlist = [];
 let publicProfileCardsTab = "showcase";
-let publicDeckReturnTarget = "search"; // "search" | "profile"
+let publicDeckReturnTarget = "search";
+let activeWishlistCardList = [];
+
+function getRecentProfiles() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_RECENT_PROFILES_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentProfile(prof) {
+  if (!prof || !prof.id) return;
+  const list = getRecentProfiles().filter((p) => String(p.id) !== String(prof.id));
+  list.unshift({
+    id: prof.id,
+    nickname: (prof.nickname || "Player").trim(),
+    bio: (prof.bio || "").trim(),
+    avatar_url: (prof.avatar_url || "").trim(),
+  });
+  try {
+    localStorage.setItem(STORAGE_RECENT_PROFILES_KEY, JSON.stringify(list.slice(0, 10)));
+  } catch {
+    // ignore
+  }
+}
+
+window.clearRecentProfiles = function () {
+  localStorage.removeItem(STORAGE_RECENT_PROFILES_KEY);
+  runGlobalSearch();
+};
 
 async function fetchWishlistForUser(uid, profileRow) {
   if (Array.isArray(profileRow?.wishlist) && profileRow.wishlist.length > 0) {
@@ -4186,8 +4262,9 @@ function renderCardGridInto(el, cards, emptyMsg) {
     el.innerHTML = `<p class="muted" style="grid-column:1 / -1;margin:4px 0;">${escapeHtml(emptyMsg)}</p>`;
     return;
   }
+  activeWishlistCardList = cards;
   el.innerHTML = cards
-    .map((c) => {
+    .map((c, idx) => {
       const img = c.card_image_url || c.image_url || "";
       const isFoil = Boolean(c.foil);
       const setInfo = [
@@ -4197,7 +4274,7 @@ function renderCardGridInto(el, cards, emptyMsg) {
         .filter(Boolean)
         .join(" ");
       return `
-        <div class="flex-card-slot ${isFoil ? "is-foil" : ""}">
+        <div class="flex-card-slot ${isFoil ? "is-foil" : ""}" onclick="openWishlistCardDetail(${idx})">
           <div class="flex-card-img-wrap">
             ${isFoil ? `<span class="flex-foil-badge">✨ Foil</span>` : ""}
             ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(c.name || "Card")}" loading="lazy" />` : ""}
@@ -4210,10 +4287,113 @@ function renderCardGridInto(el, cards, emptyMsg) {
     .join("");
 }
 
+window.openWishlistCardDetail = async function (idx) {
+  const card = activeWishlistCardList[idx];
+  if (!card) return;
+
+  const isFoil = Boolean(card.foil);
+  const initialImg = card.card_image_url || toNormalCardUrl(card.image_url || "");
+
+  $("wl-detail-img").src = initialImg || "";
+  $("wl-detail-img-wrap")?.classList.toggle("is-foil", isFoil);
+  $("wl-detail-foil-badge")?.classList.toggle("hidden", !isFoil);
+  $("wl-detail-name").textContent = card.name || "Card";
+  $("wl-detail-mana").innerHTML = renderManaPipsHtml(card.mana_cost || "");
+  $("wl-detail-type").textContent = card.type_line || "";
+  $("wl-detail-set").textContent = [
+    card.set_code ? `[${String(card.set_code).toUpperCase()}]` : "",
+    card.set_name || "",
+    card.collector_number ? `#${card.collector_number}` : "",
+  ].filter(Boolean).join(" ");
+  $("wl-detail-prices").innerHTML = "";
+  $("wl-detail-oracle").textContent = "Loading card details...";
+  setStatus($("wl-detail-status"), "");
+  $("wishlist-detail-modal")?.classList.remove("hidden");
+
+  try {
+    let url = "";
+    if (card.scryfall_id && /^[0-9a-f-]{36}$/i.test(card.scryfall_id)) {
+      url = `https://api.scryfall.com/cards/${encodeURIComponent(card.scryfall_id)}`;
+    } else if (card.set_code && card.collector_number) {
+      url = `https://api.scryfall.com/cards/${encodeURIComponent(String(card.set_code).toLowerCase())}/${encodeURIComponent(card.collector_number)}`;
+    } else {
+      url = `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(card.name || "")}`;
+    }
+
+    let resp = await fetch(url);
+    if (!resp.ok && card.name) {
+      resp = await fetch(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(card.name)}`);
+    }
+    if (!resp.ok) {
+      $("wl-detail-oracle").textContent = "Card details not available on Scryfall.";
+      return;
+    }
+
+    const sc = await resp.json();
+    const img = sc.image_uris?.normal || sc.card_faces?.[0]?.image_uris?.normal || initialImg;
+    if (img) $("wl-detail-img").src = img;
+
+    $("wl-detail-name").textContent = sc.name || card.name || "Card";
+    $("wl-detail-mana").innerHTML = renderManaPipsHtml(extractManaCostFromScryfall(sc));
+    $("wl-detail-type").textContent = sc.type_line || "";
+
+    const rar = sc.rarity ? sc.rarity.charAt(0).toUpperCase() + sc.rarity.slice(1) : "";
+    $("wl-detail-set").textContent = [
+      sc.set ? `[${sc.set.toUpperCase()}]` : "",
+      sc.set_name || "",
+      sc.collector_number ? `#${sc.collector_number}` : "",
+      rar,
+    ].filter(Boolean).join(" · ");
+
+    const pEur = sc.prices?.eur ? `€ ${Number(sc.prices.eur).toFixed(2)}` : "—";
+    const pFoil = sc.prices?.eur_foil ? `€ ${Number(sc.prices.eur_foil).toFixed(2)}` : "—";
+    const pUsd = sc.prices?.usd ? `$ ${Number(sc.prices.usd).toFixed(2)}` : "—";
+
+    $("wl-detail-prices").innerHTML = `
+      <div class="wl-price-box"><div class="wl-price-lbl">EUR</div><div class="wl-price-val">${pEur}</div></div>
+      <div class="wl-price-box"><div class="wl-price-lbl">EUR Foil</div><div class="wl-price-val">${pFoil}</div></div>
+      <div class="wl-price-box"><div class="wl-price-lbl">USD</div><div class="wl-price-val">${pUsd}</div></div>
+    `;
+
+    const oracle = extractOracleTextFromScryfall(sc);
+    const pt = sc.power && sc.toughness ? `\n\n${sc.power}/${sc.toughness}` : (sc.loyalty ? `\n\nLoyalty: ${sc.loyalty}` : "");
+    $("wl-detail-oracle").textContent = (oracle || "No rules text.") + pt;
+  } catch {
+    $("wl-detail-oracle").textContent = "Failed to load card details.";
+  }
+};
+
+$("btn-close-wl-detail")?.addEventListener("click", () => {
+  $("wishlist-detail-modal")?.classList.add("hidden");
+});
+
+$("wishlist-detail-modal")?.addEventListener("click", (e) => {
+  if (e.target === $("wishlist-detail-modal")) {
+    $("wishlist-detail-modal")?.classList.add("hidden");
+  }
+});
+
+function updateSearchDeckFiltersUi() {
+  const filtersBox = $("search-deck-filters");
+  const fmtSel = $("search-deck-format-select");
+  const cmdInp = $("search-deck-commander-input");
+  if (!filtersBox || !fmtSel || !cmdInp) return;
+
+  if (searchMode === "decks") {
+    filtersBox.classList.remove("hidden");
+    const isCmd = isCommanderFormat(fmtSel.value);
+    cmdInp.classList.toggle("hidden", !isCmd);
+    if (!isCmd) cmdInp.value = "";
+  } else {
+    filtersBox.classList.add("hidden");
+  }
+}
+
 async function initSearchTab() {
   $("public-profile-view")?.classList.add("hidden");
   $("public-deck-view")?.classList.add("hidden");
   $("search-main-view")?.classList.remove("hidden");
+  updateSearchDeckFiltersUi();
   await runGlobalSearch();
 }
 
@@ -4221,6 +4401,7 @@ $("btn-search-tab-players")?.addEventListener("click", () => {
   searchMode = "players";
   $("btn-search-tab-players").classList.add("active");
   $("btn-search-tab-decks").classList.remove("active");
+  updateSearchDeckFiltersUi();
   runGlobalSearch();
 });
 
@@ -4228,13 +4409,47 @@ $("btn-search-tab-decks")?.addEventListener("click", () => {
   searchMode = "decks";
   $("btn-search-tab-decks").classList.add("active");
   $("btn-search-tab-players").classList.remove("active");
+  updateSearchDeckFiltersUi();
   runGlobalSearch();
 });
 
 $("global-search-input")?.addEventListener("input", () => {
   clearTimeout(globalSearchTimer);
-  globalSearchTimer = setTimeout(runGlobalSearch, 280);
+  globalSearchTimer = setTimeout(runGlobalSearch, 260);
 });
+
+$("search-deck-format-select")?.addEventListener("change", () => {
+  updateSearchDeckFiltersUi();
+  runGlobalSearch();
+});
+
+$("search-deck-commander-input")?.addEventListener("input", () => {
+  clearTimeout(globalSearchTimer);
+  globalSearchTimer = setTimeout(runGlobalSearch, 260);
+});
+
+function renderPlayerRowsHtml(rows) {
+  return rows
+    .map((p) => {
+      const nick = (p.nickname || "Player").trim();
+      const bio = (p.bio || "").trim();
+      const av = (p.avatar_url || "").trim();
+      const avHtml = av
+        ? `<img src="${escapeHtml(av)}" alt="${escapeHtml(nick)}" loading="lazy" />`
+        : escapeHtml(nick.slice(0, 1).toUpperCase());
+      return `
+        <div class="search-player-row" onclick="openPublicProfile('${escapeHtml(p.id)}')">
+          <div class="search-player-avatar">${avHtml}</div>
+          <div class="search-player-info">
+            <div class="search-player-name">${escapeHtml(nick)}</div>
+            <div class="search-player-bio">${bio ? escapeHtml(bio) : "Tap to view profile"}</div>
+          </div>
+          <div class="deck-banner-arrow">›</div>
+        </div>
+      `;
+    })
+    .join("");
+}
 
 async function runGlobalSearch() {
   if (!currentUser) return;
@@ -4242,18 +4457,32 @@ async function runGlobalSearch() {
   const listEl = $("global-search-results");
   if (!listEl) return;
 
-  setStatus($("global-search-status"), "Searching...");
-
   if (searchMode === "players") {
-    let query = sb
+    if (!q) {
+      setStatus($("global-search-status"), "");
+      const recents = getRecentProfiles();
+      if (!recents.length) {
+        listEl.innerHTML = `<p class="muted">Start typing a username to search players.</p>`;
+        return;
+      }
+      listEl.innerHTML = `
+        <div class="search-recent-header">
+          <span>Recent</span>
+          <button type="button" class="search-recent-clear" onclick="clearRecentProfiles()">Clear</button>
+        </div>
+        ${renderPlayerRowsHtml(recents)}
+      `;
+      return;
+    }
+
+    setStatus($("global-search-status"), "Searching...");
+    const { data, error } = await sb
       .from("profiles")
       .select("id, nickname, bio, avatar_url")
+      .ilike("nickname", `%${q}%`)
       .order("nickname", { ascending: true })
-      .limit(30);
-    if (q) {
-      query = query.ilike("nickname", `%${q}%`);
-    }
-    const { data, error } = await query;
+      .limit(25);
+
     if (error) {
       setStatus($("global-search-status"), error.message, "err");
       return;
@@ -4264,36 +4493,21 @@ async function runGlobalSearch() {
       listEl.innerHTML = `<p class="muted">No players found.</p>`;
       return;
     }
-    listEl.innerHTML = rows
-      .map((p) => {
-        const nick = (p.nickname || "Player").trim();
-        const bio = (p.bio || "").trim();
-        const av = (p.avatar_url || "").trim();
-        const avHtml = av
-          ? `<img src="${escapeHtml(av)}" alt="${escapeHtml(nick)}" loading="lazy" />`
-          : escapeHtml(nick.slice(0, 1).toUpperCase());
-        return `
-          <div class="search-player-row" onclick="openPublicProfile('${escapeHtml(p.id)}')">
-            <div class="search-player-avatar">${avHtml}</div>
-            <div class="search-player-info">
-              <div class="search-player-name">${escapeHtml(nick)}</div>
-              <div class="search-player-bio">${bio ? escapeHtml(bio) : "Tap to view profile"}</div>
-            </div>
-            <div class="deck-banner-arrow">›</div>
-          </div>
-        `;
-      })
-      .join("");
+    listEl.innerHTML = renderPlayerRowsHtml(rows);
     return;
   }
 
-  // Public decks search
+  // Public decks search with Format + optional Commander filter
+  const fmtFilter = $("search-deck-format-select")?.value || "ALL";
+  const cmdFilter = ($("search-deck-commander-input")?.value || "").trim().toLowerCase();
+
+  setStatus($("global-search-status"), "Searching...");
   let deckQuery = sb
     .from("decks")
     .select("*")
     .eq("is_public", true)
     .order("name", { ascending: true })
-    .limit(40);
+    .limit(60);
   if (q) {
     deckQuery = deckQuery.ilike("name", `%${q}%`);
   }
@@ -4302,7 +4516,26 @@ async function runGlobalSearch() {
     setStatus($("global-search-status"), dErr.message, "err");
     return;
   }
-  lastSearchDecks = decksData || [];
+
+  let filteredDecks = decksData || [];
+  if (fmtFilter !== "ALL") {
+    filteredDecks = filteredDecks.filter(
+      (d) => getDeckFormatLabel(d).toLowerCase() === fmtFilter.toLowerCase()
+    );
+  }
+  if (cmdFilter && isCommanderFormat(fmtFilter)) {
+    filteredDecks = filteredDecks.filter((d) => {
+      if (String(d.commander || "").toLowerCase().includes(cmdFilter)) return true;
+      if (Array.isArray(d.cards_json)) {
+        return d.cards_json.some(
+          (c) => c && c.is_commander && String(c.name || "").toLowerCase().includes(cmdFilter)
+        );
+      }
+      return false;
+    });
+  }
+
+  lastSearchDecks = filteredDecks;
   setStatus($("global-search-status"), "");
   if (!lastSearchDecks.length) {
     listEl.innerHTML = `<p class="muted">No public decks found.</p>`;
@@ -4348,7 +4581,6 @@ async function runGlobalSearch() {
     }
   }
 }
-
 window.openPublicProfile = async function (targetUid) {
   if (!targetUid) return;
   $("search-main-view")?.classList.add("hidden");
@@ -4422,6 +4654,7 @@ window.openPublicProfile = async function (targetUid) {
   const globalWr = totalMatches > 0 ? (totalWins / totalMatches) * 100 : 0;
 
   const nick = (profile.nickname || "Player").trim();
+  saveRecentProfile(profile);
   $("pub-profile-nickname").textContent = nick;
   $("pub-profile-bio").textContent = (profile.bio || "").trim() || "No bio set.";
 
@@ -5325,7 +5558,7 @@ $("btn-col-add-confirm")?.addEventListener("click", async () => {
 
   $("col-add-modal")?.classList.add("hidden");
   await loadUserCollection();
-  setStatus($("col-page-status"), `Added ${qty}x ${row.name} [${row.set_code}]!`, "ok");
+ 
 });
 
 // ---- IMPORT COLLECTION (CSV / TEXT) ----
