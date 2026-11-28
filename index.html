@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ManaStat Companion</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=21" />
+  <link rel="stylesheet" href="style.css?v=22" />
 </head>
 <body>
   <div id="app">
@@ -546,7 +546,7 @@
         <div id="public-profile-view" class="hidden">
           <div class="detail-header">
             <button id="btn-back-to-search" type="button" class="btn back-btn">← Search</button>
-            <span class="muted">Player Profile</span>
+            <button id="btn-pub-friend-action" type="button" class="btn small primary hidden">Add Friend</button>
           </div>
 
           <div class="card profile-hero-card">
@@ -924,7 +924,11 @@
             <div id="kpi-friends-sub" class="kpi-sub">Connected</div>
           </div>
         </div>
-
+        <!-- PENDING FRIEND REQUESTS -->
+        <div id="profile-friend-requests-section" class="group-invites-box hidden">
+          <div class="group-invites-title">Pending Friend Requests</div>
+          <div id="profile-friend-requests-list" class="group-invites-list"></div>
+        </div>
         <div class="card profile-fav-deck-card">
           <div class="kpi-label">Favorite Deck</div>
           <div id="profile-fav-deck-name" class="profile-fav-deck-name">None</div>
@@ -1021,6 +1025,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>
