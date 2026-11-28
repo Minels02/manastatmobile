@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.3";
+const APP_UI_VERSION = "v4.4";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -4803,8 +4803,80 @@ async function runGlobalSearch() {
     }
   }
 }
+
+let pubProfileTargetUid = null;
+let pubProfileFriendship = null;
+
+async function refreshPublicFriendButton(targetUid) {
+  const btn = $("btn-pub-friend-action");
+  if (!btn || !currentUser || !targetUid || String(targetUid) === String(currentUser.id)) {
+    btn?.classList.add("hidden");
+    pubProfileFriendship = null;
+    return;
+  }
+
+  btn.classList.remove("hidden", "primary", "success-btn", "is-friends", "is-pending");
+  btn.disabled = true;
+  btn.textContent = "...";
+
+  const { data } = await sb
+    .from("friendships")
+    .select("id, requester_id, addressee_id, status")
+    .or(
+      `and(requester_id.eq.${currentUser.id},addressee_id.eq.${targetUid}),and(requester_id.eq.${targetUid},addressee_id.eq.${currentUser.id})`
+    )
+    .maybeSingle();
+
+  pubProfileFriendship = data || null;
+  btn.disabled = false;
+
+  if (!pubProfileFriendship) {
+    btn.textContent = "+ Add Friend";
+    btn.classList.add("primary");
+  } else if (pubProfileFriendship.status === "accepted") {
+    btn.textContent = "Friends ✓";
+    btn.classList.add("is-friends");
+  } else if (String(pubProfileFriendship.requester_id) === String(currentUser.id)) {
+    btn.textContent = "Request Sent";
+    btn.classList.add("is-pending");
+  } else {
+    btn.textContent = "Accept Request";
+    btn.classList.add("success-btn");
+  }
+}
+
+$("btn-pub-friend-action")?.addEventListener("click", async () => {
+  if (!currentUser || !pubProfileTargetUid) return;
+  const btn = $("btn-pub-friend-action");
+  btn.disabled = true;
+
+  try {
+    if (!pubProfileFriendship) {
+      await sb.from("friendships").insert({
+        requester_id: currentUser.id,
+        addressee_id: pubProfileTargetUid,
+        status: "pending",
+      });
+    } else if (pubProfileFriendship.status === "accepted") {
+      if (!confirm("Remove this player from your friends?")) return;
+      await sb.from("friendships").delete().eq("id", pubProfileFriendship.id);
+    } else if (String(pubProfileFriendship.requester_id) === String(currentUser.id)) {
+      if (!confirm("Cancel pending friend request?")) return;
+      await sb.from("friendships").delete().eq("id", pubProfileFriendship.id);
+    } else {
+      await sb
+        .from("friendships")
+        .update({ status: "accepted" })
+        .eq("id", pubProfileFriendship.id);
+    }
+  } finally {
+    await refreshPublicFriendButton(pubProfileTargetUid);
+  }
+});
 window.openPublicProfile = async function (targetUid) {
   if (!targetUid) return;
+  pubProfileTargetUid = targetUid;
+  refreshPublicFriendButton(targetUid);
   $("search-main-view")?.classList.add("hidden");
   $("public-deck-view")?.classList.add("hidden");
   $("public-profile-view")?.classList.remove("hidden");
@@ -6017,7 +6089,55 @@ $("btn-profile-tab-wishlist")?.addEventListener("click", () => {
   $("btn-profile-tab-showcase").classList.remove("active");
   renderMyProfileCardsGrid();
 });
+async function renderProfileFriendRequests(friendRows) {
+  const box = $("profile-friend-requests-section");
+  const listEl = $("profile-friend-requests-list");
+  if (!box || !listEl || !currentUser) return;
 
+  const incoming = (friendRows || []).filter(
+    (f) => f.status === "pending" && String(f.addressee_id) === String(currentUser.id)
+  );
+
+  if (!incoming.length) {
+    box.classList.add("hidden");
+    listEl.innerHTML = "";
+    return;
+  }
+
+  const reqIds = Array.from(new Set(incoming.map((f) => f.requester_id).filter(Boolean)));
+  const { data: profs } = reqIds.length
+    ? await sb.from("profiles").select("id, nickname").in("id", reqIds)
+    : { data: [] };
+  const pMap = Object.fromEntries((profs || []).map((p) => [p.id, (p.nickname || "Player").trim()]));
+
+  box.classList.remove("hidden");
+  listEl.innerHTML = incoming
+    .map(
+      (req) => `
+        <div class="group-invite-row">
+          <div style="min-width:0;">
+            <div class="lb-name">${escapeHtml(pMap[req.requester_id] || "Player")}</div>
+            <div class="lb-sub">Wants to be your friend</div>
+          </div>
+          <div class="group-invite-actions">
+            <button type="button" class="group-invite-btn accept" onclick="respondFriendRequest('${escapeHtml(req.id)}', true)">Accept</button>
+            <button type="button" class="group-invite-btn decline" onclick="respondFriendRequest('${escapeHtml(req.id)}', false)">Decline</button>
+          </div>
+        </div>
+      `
+    )
+    .join("");
+}
+
+window.respondFriendRequest = async function (friendshipId, accept) {
+  if (!friendshipId) return;
+  if (accept) {
+    await sb.from("friendships").update({ status: "accepted" }).eq("id", friendshipId);
+  } else {
+    await sb.from("friendships").delete().eq("id", friendshipId);
+  }
+  await loadProfile();
+};
 async function loadProfile() {
   if (!currentUser) return;
   const uid = currentUser.id;
@@ -6112,7 +6232,7 @@ async function loadProfile() {
   const pendingIncoming = friendRows.filter(
     (f) => f.status === "pending" && f.addressee_id === uid
   ).length;
-
+  renderProfileFriendRequests(friendRows);
   const nickname = (profile.nickname || "").trim() || (currentUser.email || "Player").split("@")[0];
   $("profile-nickname").textContent = nickname;
   $("profile-email").textContent = currentUser.email || "";
