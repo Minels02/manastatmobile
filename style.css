@@ -3012,3 +3012,37 @@ input[type="date"] {
   color: #7ee787;
   margin-top: 2px;
 }
+
+
+/* ---- LOGIN SIGNUP & FORGOT PASSWORD ---- */
+.login-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.btn-link-subtle {
+  background: transparent;
+  border: none;
+  color: #60a5fa;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.btn-link-subtle:active {
+  color: #93c5fd;
+}
+
+.login-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.login-actions-row .btn {
+  margin-top: 0;
+  width: 100%;
+}
