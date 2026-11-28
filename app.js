@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.4";
+const APP_UI_VERSION = "v4.5";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -4887,23 +4887,12 @@ window.openPublicProfile = async function (targetUid) {
   $("pub-profile-decks-list").innerHTML = `<p class="muted">Loading public decks...</p>`;
   $("pub-profile-cards-grid").innerHTML = "";
 
-  let profile = null;
   const pRes = await sb
     .from("profiles")
-    .select("id, nickname, bio, avatar_url, favorite_cards, wishlist, created_at")
+    .select("id, nickname, bio, avatar_url, favorite_cards, created_at")
     .eq("id", targetUid)
     .maybeSingle();
-
-  if (pRes.error) {
-    const fb = await sb
-      .from("profiles")
-      .select("id, nickname, bio, avatar_url, favorite_cards, created_at")
-      .eq("id", targetUid)
-      .maybeSingle();
-    profile = fb.data || {};
-  } else {
-    profile = pRes.data || {};
-  }
+  const profile = pRes.data || {};
 
   const [pubDecksRes, mpRes, wishlistCards] = await Promise.all([
     sb.from("decks").select("*").eq("owner_id", targetUid).eq("is_public", true).order("name", { ascending: true }),
@@ -6143,24 +6132,14 @@ async function loadProfile() {
   const uid = currentUser.id;
   setStatus($("profile-status"), "");
 
-  let profile = null;
   const profRes = await sb
     .from("profiles")
-    .select("id, nickname, bio, avatar_url, favorite_cards, wishlist, created_at")
+    .select("id, nickname, bio, avatar_url, favorite_cards, created_at")
     .eq("id", uid)
     .maybeSingle();
+  const profile = profRes.data || {};
 
-  if (profRes.error) {
-    const fallbackRes = await sb
-      .from("profiles")
-      .select("id, nickname, bio, avatar_url, favorite_cards, created_at")
-      .eq("id", uid)
-      .maybeSingle();
-    profile = fallbackRes.data || {};
-  } else {
-    profile = profRes.data || {};
-  }
-
+  
   const [decksRes, mpRes, friendsRes, wishlistCards] = await Promise.all([
     sb.from("decks").select("id, name, type, format").eq("owner_id", uid),
     sb.from("match_players").select("is_winner").eq("user_id", uid),
