@@ -16,15 +16,50 @@
     <!-- LOGIN -->
     <section id="login-view" class="card">
       <h1>ManaStat</h1>
-      <p class="muted">Sign in with the same account as the desktop app.</p>
-      <label>Email</label>
+      <p class="muted">Sign in or create an account synced with the desktop app.</p>
+      <label for="email">Email</label>
       <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
-      <label>Password</label>
+      <label for="password">Password</label>
       <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" />
-      <button id="btn-login" class="btn primary">Sign In</button>
+
+      <div class="login-forgot-row">
+        <button id="btn-forgot-pw" type="button" class="btn-link-subtle">Forgot password?</button>
+      </div>
+
+      <div class="login-actions-row">
+        <button id="btn-login" type="button" class="btn primary">Sign In</button>
+        <button id="btn-signup" type="button" class="btn">Sign Up</button>
+      </div>
+
       <p id="login-status" class="status"></p>
     </section>
 
+    <!-- MODAL: RESET PASSWORD (OTP) -->
+    <div id="reset-pw-modal" class="proposal-overlay hidden">
+      <div class="proposal-card modal-scroll-card">
+        <h2>Reset Password</h2>
+        <p class="muted" style="margin-top:0;font-size:12px;">
+          Enter your email to receive a 6-digit verification code, then set your new password.
+        </p>
+
+        <label for="reset-email">Email</label>
+        <input id="reset-email" type="email" placeholder="you@example.com" autocomplete="email" />
+        <button id="btn-reset-send-code" type="button" class="btn" style="width:100%;">Send Verification Code</button>
+
+        <label for="reset-code" style="margin-top:14px;">6-Digit Code</label>
+        <input id="reset-code" type="text" inputmode="numeric" placeholder="e.g. 123456" autocomplete="one-time-code" />
+
+        <label for="reset-new-password">New Password</label>
+        <input id="reset-new-password" type="password" placeholder="At least 6 characters" autocomplete="new-password" />
+
+        <p id="reset-pw-status" class="status"></p>
+
+        <div class="proposal-actions">
+          <button id="btn-reset-cancel" type="button" class="btn">Cancel</button>
+          <button id="btn-reset-confirm" type="button" class="btn primary">Save Password</button>
+        </div>
+      </div>
+    </div>
     <!-- MAIN APP -->
     <main id="main-view" class="hidden">
       <!-- TAB 1: DECKS -->
