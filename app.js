@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.1";
+const APP_UI_VERSION = "v4.2";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -4215,7 +4215,38 @@ function getRecentProfiles() {
     return [];
   }
 }
+const STORAGE_RECENT_DECKS_KEY = "manastat_recent_decks_v1";
 
+function getRecentDecks() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_RECENT_DECKS_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentDeck(deck, ownerName = "") {
+  if (!deck || !deck.id) return;
+  const list = getRecentDecks().filter((d) => String(d.id) !== String(deck.id));
+  list.unshift({
+    id: deck.id,
+    name: deck.name || "Untitled",
+    format: getDeckFormatLabel(deck),
+    owner_name: ownerName || deck.owner_name || "Player",
+    bg_image_url: extractDeckImageUrl(deck) || deck._resolvedArtUrl || "",
+  });
+  try {
+    localStorage.setItem(STORAGE_RECENT_DECKS_KEY, JSON.stringify(list.slice(0, 10)));
+  } catch {
+    // ignore
+  }
+}
+
+window.clearRecentDecks = function () {
+  localStorage.removeItem(STORAGE_RECENT_DECKS_KEY);
+  runGlobalSearch();
+};
 function saveRecentProfile(prof) {
   if (!prof || !prof.id) return;
   const list = getRecentProfiles().filter((p) => String(p.id) !== String(prof.id));
@@ -4294,6 +4325,21 @@ window.openWishlistCardDetail = async function (idx) {
   const isFoil = Boolean(card.foil);
   const initialImg = card.card_image_url || toNormalCardUrl(card.image_url || "");
 
+  // Extract set code from set_code, set, or "(CODE)" inside set_name
+  let setCode = String(card.set_code || card.set || "").trim().toLowerCase();
+  if (!setCode && card.set_name) {
+    const m = String(card.set_name).match(/\(([a-z0-9]{2,6})\)/i);
+    if (m) setCode = m[1].toLowerCase();
+  }
+  const collectorNum = String(card.collector_number || "").trim();
+
+  // Extract Scryfall UUID from scryfall_id or directly from Scryfall image URL
+  let scryfallId = String(card.scryfall_id || "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(scryfallId)) {
+    const urlMatch = String(initialImg || "").match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+    scryfallId = urlMatch ? urlMatch[1] : "";
+  }
+
   $("wl-detail-img").src = initialImg || "";
   $("wl-detail-img-wrap")?.classList.toggle("is-foil", isFoil);
   $("wl-detail-foil-badge")?.classList.toggle("hidden", !isFoil);
@@ -4301,9 +4347,9 @@ window.openWishlistCardDetail = async function (idx) {
   $("wl-detail-mana").innerHTML = renderManaPipsHtml(card.mana_cost || "");
   $("wl-detail-type").textContent = card.type_line || "";
   $("wl-detail-set").textContent = [
-    card.set_code ? `[${String(card.set_code).toUpperCase()}]` : "",
+    setCode ? `[${setCode.toUpperCase()}]` : "",
     card.set_name || "",
-    card.collector_number ? `#${card.collector_number}` : "",
+    collectorNum ? `#${collectorNum}` : "",
   ].filter(Boolean).join(" ");
   $("wl-detail-prices").innerHTML = "";
   $("wl-detail-oracle").textContent = "Loading card details...";
@@ -4311,25 +4357,35 @@ window.openWishlistCardDetail = async function (idx) {
   $("wishlist-detail-modal")?.classList.remove("hidden");
 
   try {
-    let url = "";
-    if (card.scryfall_id && /^[0-9a-f-]{36}$/i.test(card.scryfall_id)) {
-      url = `https://api.scryfall.com/cards/${encodeURIComponent(card.scryfall_id)}`;
-    } else if (card.set_code && card.collector_number) {
-      url = `https://api.scryfall.com/cards/${encodeURIComponent(String(card.set_code).toLowerCase())}/${encodeURIComponent(card.collector_number)}`;
-    } else {
-      url = `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(card.name || "")}`;
+    const candidates = [];
+    if (scryfallId) {
+      candidates.push(`https://api.scryfall.com/cards/${encodeURIComponent(scryfallId)}`);
+    }
+    if (setCode && collectorNum) {
+      candidates.push(`https://api.scryfall.com/cards/${encodeURIComponent(setCode)}/${encodeURIComponent(collectorNum)}`);
+    }
+    if (card.name && setCode) {
+      candidates.push(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(card.name)}&set=${encodeURIComponent(setCode)}`);
+      candidates.push(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(card.name)}&set=${encodeURIComponent(setCode)}`);
+    }
+    if (card.name) {
+      candidates.push(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(card.name)}`);
     }
 
-    let resp = await fetch(url);
-    if (!resp.ok && card.name) {
-      resp = await fetch(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(card.name)}`);
+    let sc = null;
+    for (const url of candidates) {
+      const resp = await fetch(url);
+      if (resp.ok) {
+        sc = await resp.json();
+        break;
+      }
     }
-    if (!resp.ok) {
+
+    if (!sc) {
       $("wl-detail-oracle").textContent = "Card details not available on Scryfall.";
       return;
     }
 
-    const sc = await resp.json();
     const img = sc.image_uris?.normal || sc.card_faces?.[0]?.image_uris?.normal || initialImg;
     if (img) $("wl-detail-img").src = img;
 
@@ -4500,6 +4556,37 @@ async function runGlobalSearch() {
   // Public decks search with Format + optional Commander filter
   const fmtFilter = $("search-deck-format-select")?.value || "ALL";
   const cmdFilter = ($("search-deck-commander-input")?.value || "").trim().toLowerCase();
+  if (!q && fmtFilter === "ALL" && !cmdFilter) {
+    setStatus($("global-search-status"), "");
+    const recents = getRecentDecks();
+    if (!recents.length) {
+      listEl.innerHTML = `<p class="muted">Start typing or select a format to search public decks.</p>`;
+      return;
+    }
+    listEl.innerHTML = `
+      <div class="search-recent-header">
+        <span>Recent</span>
+        <button type="button" class="search-recent-clear" onclick="clearRecentDecks()">Clear</button>
+      </div>
+      ${recents
+        .map((d) => {
+          const bgStyle = d.bg_image_url ? `style="background-image: url('${escapeHtml(d.bg_image_url)}');"` : "";
+          return `
+            <button type="button" class="deck-banner-card" ${bgStyle} onclick="openPublicDeck('${escapeHtml(d.id)}', 'search', '${escapeHtml(d.owner_name || "Player")}')">
+              <div class="deck-banner-content">
+                <div>
+                  <div class="deck-banner-title">${escapeHtml(d.name || "Untitled")}</div>
+                  <div class="deck-banner-sub">${escapeHtml(d.format || "Deck")} · by ${escapeHtml(d.owner_name || "Player")}</div>
+                </div>
+                <div class="deck-banner-arrow">›</div>
+              </div>
+            </button>
+          `;
+        })
+        .join("")}
+    `;
+    return;
+  }
 
   setStatus($("global-search-status"), "Searching...");
   let deckQuery = sb
@@ -4771,6 +4858,7 @@ window.openPublicDeck = async function (deckId, returnTo = "search", ownerName =
     deck = data;
   }
   if (!deck) return;
+  saveRecentDeck(deck, ownerName);
 
   $("search-main-view")?.classList.add("hidden");
   $("public-profile-view")?.classList.add("hidden");
