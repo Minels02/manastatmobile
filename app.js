@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.2";
+const APP_UI_VERSION = "v4.3";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -558,19 +558,155 @@ document.addEventListener("touchend", (e) => {
     navBtns[nextIdx].click();
   }
 }, { passive: true });
-// Login
-$("btn-login")?.addEventListener("click", async () => {
-  const email = ($("email")?.value || "").trim();
+// Login, Sign Up & Password Reset (OTP)
+async function handleLogin() {
+  const email = ($("email")?.value || "").trim().toLowerCase();
   const password = $("password")?.value || "";
-  setStatus($("login-status"), "Signing in...");
+  if (!email || !password) {
+    setStatus($("login-status"), "Please enter both email and password.", "err");
+    return;
+  }
 
+  setStatus($("login-status"), "Signing in...");
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
-    setStatus($("login-status"), error.message, "err");
+    const msg = String(error.message || "").includes("Invalid login credentials")
+      ? "Invalid email or password."
+      : error.message;
+    setStatus($("login-status"), msg, "err");
     return;
   }
   currentUser = data.user;
   await onAuthenticated();
+}
+
+$("btn-login")?.addEventListener("click", handleLogin);
+
+$("password")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") handleLogin();
+});
+
+$("email")?.addEventListener("input", () => setStatus($("login-status"), ""));
+$("password")?.addEventListener("input", () => setStatus($("login-status"), ""));
+
+$("btn-signup")?.addEventListener("click", async () => {
+  const email = ($("email")?.value || "").trim().toLowerCase();
+  const password = $("password")?.value || "";
+  if (!email || !password) {
+    setStatus($("login-status"), "Please enter both email and password.", "err");
+    return;
+  }
+  if (password.length < 6) {
+    setStatus($("login-status"), "Password must be at least 6 characters.", "err");
+    return;
+  }
+
+  setStatus($("login-status"), "Creating account...");
+  const { data, error } = await sb.auth.signUp({ email, password });
+  if (error) {
+    setStatus($("login-status"), `Registration error: ${error.message}`, "err");
+    return;
+  }
+
+  if (data?.session && data?.user) {
+    currentUser = data.user;
+    await onAuthenticated();
+  } else {
+    setStatus(
+      $("login-status"),
+      "Account created! Check your email to confirm your account, then sign in.",
+      "ok"
+    );
+  }
+});
+
+// Forgot Password Modal (OTP flow matching Desktop)
+$("btn-forgot-pw")?.addEventListener("click", () => {
+  const curEmail = ($("email")?.value || "").trim().toLowerCase();
+  if ($("reset-email")) $("reset-email").value = curEmail;
+  if ($("reset-code")) $("reset-code").value = "";
+  if ($("reset-new-password")) $("reset-new-password").value = "";
+  setStatus($("reset-pw-status"), "");
+  $("reset-pw-modal")?.classList.remove("hidden");
+  setTimeout(() => ($("reset-email")?.value ? $("btn-reset-send-code") : $("reset-email"))?.focus(), 50);
+});
+
+$("btn-reset-cancel")?.addEventListener("click", () => {
+  $("reset-pw-modal")?.classList.add("hidden");
+});
+
+$("btn-reset-send-code")?.addEventListener("click", async () => {
+  const email = ($("reset-email")?.value || "").trim().toLowerCase();
+  if (!email) {
+    setStatus($("reset-pw-status"), "Please enter your email address first.", "err");
+    return;
+  }
+
+  const btn = $("btn-reset-send-code");
+  if (btn) btn.disabled = true;
+  setStatus($("reset-pw-status"), "Sending verification code...");
+
+  try {
+    const { error } = await sb.auth.resetPasswordForEmail(email);
+    if (error) {
+      setStatus($("reset-pw-status"), error.message, "err");
+      return;
+    }
+    setStatus($("reset-pw-status"), "Code sent! Check your inbox (and spam folder).", "ok");
+    $("reset-code")?.focus();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+$("btn-reset-confirm")?.addEventListener("click", async () => {
+  const email = ($("reset-email")?.value || "").trim().toLowerCase();
+  const token = ($("reset-code")?.value || "").trim();
+  const newPassword = $("reset-new-password")?.value || "";
+
+  if (!email || !token || !newPassword) {
+    setStatus($("reset-pw-status"), "Please fill in email, code, and new password.", "err");
+    return;
+  }
+  if (newPassword.length < 6) {
+    setStatus($("reset-pw-status"), "New password must be at least 6 characters.", "err");
+    return;
+  }
+
+  const btn = $("btn-reset-confirm");
+  if (btn) btn.disabled = true;
+  setStatus($("reset-pw-status"), "Verifying code...");
+
+  try {
+    const { error: verErr } = await sb.auth.verifyOtp({
+      email,
+      token,
+      type: "recovery",
+    });
+    if (verErr) {
+      setStatus($("reset-pw-status"), `Invalid or expired code: ${verErr.message}`, "err");
+      return;
+    }
+
+    const { error: updErr } = await sb.auth.updateUser({ password: newPassword });
+    if (updErr) {
+      setStatus($("reset-pw-status"), updErr.message, "err");
+      return;
+    }
+
+    // Clear temporary recovery session so user signs in cleanly
+    await sb.auth.signOut();
+
+    $("reset-pw-modal")?.classList.add("hidden");
+    if ($("email")) $("email").value = email;
+    if ($("password")) {
+      $("password").value = "";
+      $("password").focus();
+    }
+    setStatus($("login-status"), "Password updated! You can now sign in.", "ok");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 $("btn-logout")?.addEventListener("click", async () => {
@@ -686,7 +822,6 @@ async function resolveDeckArtwork(deck) {
   }
   return "";
 }
-
 // ---- CREATE NEW DECK (COMMANDER + PARTNER) ----
 let newDeckSelectedCmd = null;
 let newDeckSelectedPartner = null;
