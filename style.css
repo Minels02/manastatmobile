@@ -2950,3 +2950,65 @@ input[type="date"] {
 .nav-btn.active .nav-icon {
   color: #60a5fa;
 }
+
+/* ---- SEARCH FILTERS, RECENTS & WISHLIST DETAIL ---- */
+.search-deck-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.search-recent-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.search-recent-clear {
+  background: transparent;
+  border: none;
+  color: #60a5fa;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.flex-card-slot {
+  cursor: pointer;
+}
+
+.wishlist-prices-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.wl-price-box {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  padding: 6px;
+  text-align: center;
+}
+
+.wl-price-lbl {
+  font-size: 10px;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+
+.wl-price-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7ee787;
+  margin-top: 2px;
+}
