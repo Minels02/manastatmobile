@@ -3294,3 +3294,46 @@ body.scanner-mode #app {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
 }
+
+/* Sposta il tasto + sopra alla barra Sort/List/Grid quando è visibile */
+.fab-bottom-left.above-bar {
+  bottom: calc(var(--nav-height) + var(--safe-bottom) + 74px) !important;
+}
+
+/* ---- BINDERS IN COLLECTION & CARD DETAIL ---- */
+.col-new-binder-btn {
+  width: 100%;
+  margin: 0 0 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.08);
+  color: #7dd3fc;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.detail-binders-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.detail-binder-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #121620;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.detail-binder-chip.active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: #3b82f6;
+  color: #bfdbfe;
+}
