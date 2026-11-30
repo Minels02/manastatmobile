@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.5";
+const APP_UI_VERSION = "v4.7";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -5147,8 +5147,11 @@ $("btn-back-from-pub-deck")?.addEventListener("click", () => {
 
 // ---- MY COLLECTION PAGE ----
 let myCollectionItems = [];
-let colViewTab = "sets"; // "sets" | "all"
+let myBinders = [];
+let binderItemsMap = new Map(); // binder_id -> Set(collection_item_id)
+let colViewTab = "sets"; // "sets" | "all" | "binders"
 let colActiveSetCode = null;
+let colActiveBinderId = null;
 let colCompletionMode = false;
 let colCompletionFilter = "all"; // "all" | "owned" | "missing"
 let colCompletionCards = [];
@@ -5229,25 +5232,56 @@ function parseCollectorNumSort(cn) {
   return [m ? parseInt(m[1], 10) : 999999, s.toLowerCase()];
 }
 
+async function loadUserBinders() {
+  if (!currentUser) return;
+  const { data: bRows, error: bErr } = await sb
+    .from("user_binders")
+    .select("*")
+    .eq("user_id", currentUser.id)
+    .order("name", { ascending: true });
+
+  if (bErr) return;
+  myBinders = bRows || [];
+  binderItemsMap = new Map();
+  for (const b of myBinders) binderItemsMap.set(String(b.id), new Set());
+
+  const bIds = myBinders.map((b) => b.id);
+  if (bIds.length) {
+    const { data: biRows } = await sb
+      .from("user_binder_items")
+      .select("binder_id, collection_item_id")
+      .in("binder_id", bIds);
+    for (const r of biRows || []) {
+      const k = String(r.binder_id);
+      if (!binderItemsMap.has(k)) binderItemsMap.set(k, new Set());
+      binderItemsMap.get(k).add(String(r.collection_item_id));
+    }
+  }
+}
+
 async function loadUserCollection() {
   if (!currentUser) return;
   setStatus($("col-page-status"), "Loading collection...");
 
-  const { data, error } = await sb
-    .from("user_collection")
-    .select("*")
-    .eq("user_id", currentUser.id)
-    .order("set_name", { ascending: true })
-    .order("name", { ascending: true });
+  const [colRes] = await Promise.all([
+    sb
+      .from("user_collection")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .order("set_name", { ascending: true })
+      .order("name", { ascending: true }),
+    loadUserBinders(),
+  ]);
 
-  if (error) {
-    setStatus($("col-page-status"), error.message, "err");
+  if (colRes.error) {
+    setStatus($("col-page-status"), colRes.error.message, "err");
     return;
   }
 
-  myCollectionItems = data || [];
+  myCollectionItems = colRes.data || [];
   setStatus($("col-page-status"), "");
   updateCollectionKpis();
+  syncCollectionFloatingBar();
   renderCollectionList();
   subscribeCollectionRealtime();
 }
@@ -5273,9 +5307,13 @@ function updateCollectionKpis() {
 
 function getFilteredCollectionItems() {
   const q = ($("col-search-input")?.value || "").trim().toLowerCase();
+  const activeBinderSet = colActiveBinderId ? (binderItemsMap.get(String(colActiveBinderId)) || new Set()) : null;
 
   return myCollectionItems.filter((it) => {
     if (colActiveSetCode && String(it.set_code || "").toUpperCase() !== colActiveSetCode) {
+      return false;
+    }
+    if (activeBinderSet && !activeBinderSet.has(String(it.id))) {
       return false;
     }
     if (q) {
@@ -5367,34 +5405,31 @@ function buildCollectionSections(list, sortMode) {
 }
 
 function syncCollectionFloatingBar() {
-  const showBar = (colActiveSetCode && !colCompletionMode) || colViewTab === "all";
+  const showBar = (colActiveSetCode && !colCompletionMode) || Boolean(colActiveBinderId) || colViewTab === "all";
   $("col-floating-bar")?.classList.toggle("hidden", !showBar);
+  $("btn-open-col-add")?.classList.toggle("above-bar", showBar);
 }
 
-$("btn-col-mode-sets")?.addEventListener("click", () => {
-  colViewTab = "sets";
+function setCollectionModeTab(mode) {
+  colViewTab = mode;
   colActiveSetCode = null;
+  colActiveBinderId = null;
   colCompletionMode = false;
-  $("btn-col-mode-sets").classList.add("active");
-  $("btn-col-mode-all").classList.remove("active");
+  $("btn-col-mode-sets")?.classList.toggle("active", mode === "sets");
+  $("btn-col-mode-all")?.classList.toggle("active", mode === "all");
+  $("btn-col-mode-binders")?.classList.toggle("active", mode === "binders");
   $("col-overview-top")?.classList.remove("hidden");
   syncCollectionFloatingBar();
   renderCollectionList();
-});
+}
 
-$("btn-col-mode-all")?.addEventListener("click", () => {
-  colViewTab = "all";
-  colActiveSetCode = null;
-  colCompletionMode = false;
-  $("btn-col-mode-all").classList.add("active");
-  $("btn-col-mode-sets").classList.remove("active");
-  $("col-overview-top")?.classList.remove("hidden");
-  syncCollectionFloatingBar();
-  renderCollectionList();
-});
+$("btn-col-mode-sets")?.addEventListener("click", () => setCollectionModeTab("sets"));
+$("btn-col-mode-all")?.addEventListener("click", () => setCollectionModeTab("all"));
+$("btn-col-mode-binders")?.addEventListener("click", () => setCollectionModeTab("binders"));
 
 window.openCollectionSet = function (setCode) {
   colActiveSetCode = String(setCode || "").toUpperCase();
+  colActiveBinderId = null;
   colCompletionMode = false;
   $("col-overview-top")?.classList.add("hidden");
   syncCollectionFloatingBar();
@@ -5408,6 +5443,62 @@ window.closeCollectionSet = function () {
   $("col-overview-top")?.classList.remove("hidden");
   syncCollectionFloatingBar();
   renderCollectionList();
+};
+
+window.openCollectionBinder = function (binderId) {
+  colActiveBinderId = String(binderId);
+  colActiveSetCode = null;
+  colCompletionMode = false;
+  $("col-overview-top")?.classList.add("hidden");
+  syncCollectionFloatingBar();
+  renderCollectionList();
+  window.scrollTo({ top: 0, behavior: "instant" });
+};
+
+window.closeCollectionBinder = function () {
+  colActiveBinderId = null;
+  $("col-overview-top")?.classList.remove("hidden");
+  syncCollectionFloatingBar();
+  renderCollectionList();
+};
+
+window.createNewBinder = async function () {
+  const name = prompt("New binder name:");
+  if (!name || !name.trim() || !currentUser) return;
+  const { data, error } = await sb
+    .from("user_binders")
+    .insert({ user_id: currentUser.id, name: name.trim() })
+    .select("*")
+    .single();
+  if (error) {
+    setStatus($("col-page-status"), error.message, "err");
+    return;
+  }
+  myBinders.push(data);
+  myBinders.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  binderItemsMap.set(String(data.id), new Set());
+  renderCollectionList();
+};
+
+window.deleteCollectionBinder = async function (binderId) {
+  const b = myBinders.find((x) => String(x.id) === String(binderId));
+  if (!b || !confirm(`Delete binder "${b.name}"? (Your cards will remain in your collection)`)) return;
+  const { error } = await sb
+    .from("user_binders")
+    .delete()
+    .eq("id", b.id)
+    .eq("user_id", currentUser.id);
+  if (error) {
+    setStatus($("col-page-status"), error.message, "err");
+    return;
+  }
+  myBinders = myBinders.filter((x) => String(x.id) !== String(b.id));
+  binderItemsMap.delete(String(b.id));
+  if (String(colActiveBinderId) === String(b.id)) {
+    closeCollectionBinder();
+  } else {
+    renderCollectionList();
+  }
 };
 
 window.openSetCompletionView = async function () {
@@ -5458,6 +5549,51 @@ window.setCompletionFilter = function (f) {
 function renderCollectionList() {
   const container = $("col-cards-container");
   if (!container) return;
+
+  // BINDERS LIST VIEW
+  if (!colActiveBinderId && colViewTab === "binders") {
+    container.classList.remove("in-set-view");
+    const q = ($("col-search-input")?.value || "").trim().toLowerCase();
+    const visibleBinders = q
+      ? myBinders.filter((b) => String(b.name || "").toLowerCase().includes(q))
+      : myBinders;
+
+    const newBtnHtml = `<button type="button" class="col-new-binder-btn" onclick="createNewBinder()">+ New Binder</button>`;
+
+    if (!visibleBinders.length) {
+      container.innerHTML = `${newBtnHtml}<p class="muted">No binders yet. Create one above, then tap any card in your collection to add it to a binder.</p>`;
+      return;
+    }
+
+    const itemsById = new Map(myCollectionItems.map((it) => [String(it.id), it]));
+    const bindersHtml = visibleBinders
+      .map((b) => {
+        const idSet = binderItemsMap.get(String(b.id)) || new Set();
+        let copies = 0;
+        let val = 0;
+        for (const cid of idSet) {
+          const it = itemsById.get(cid);
+          if (!it) continue;
+          const qty = Math.max(1, Number(it.quantity || 1));
+          copies += qty;
+          const p = getCollectionUnitPrice(it);
+          if (p !== null) val += p * qty;
+        }
+        return `
+          <div class="col-set-card" onclick="openCollectionBinder('${escapeHtml(b.id)}')">
+            <div class="col-set-card-left">
+              <span class="col-set-code">📁</span>
+              <span class="col-set-card-name">${escapeHtml(b.name || "Binder")}</span>
+            </div>
+            <span class="col-set-card-meta">${copies} · € ${val.toFixed(2)}</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    container.innerHTML = `${newBtnHtml}${bindersHtml}`;
+    return;
+  }
 
   if (!myCollectionItems.length) {
     container.classList.remove("in-set-view");
@@ -5540,7 +5676,7 @@ function renderCollectionList() {
   const filtered = getFilteredCollectionItems();
 
   // EXPANSIONS LIST VIEW
-  if (!colActiveSetCode && colViewTab === "sets") {
+  if (!colActiveSetCode && !colActiveBinderId && colViewTab === "sets") {
     container.classList.remove("in-set-view");
 
     const bySet = new Map();
@@ -5603,10 +5739,21 @@ function renderCollectionList() {
         <button type="button" class="col-completion-btn" onclick="openSetCompletionView()">Completion</button>
       </div>
     `;
+  } else if (colActiveBinderId) {
+    const bObj = myBinders.find((x) => String(x.id) === String(colActiveBinderId));
+    backBarHtml = `
+      <div class="col-active-set-bar">
+        <button type="button" class="col-back-sets-btn" onclick="closeCollectionBinder()">← Binders</button>
+        <div class="col-set-left" style="min-width:0;">
+          <span class="col-set-name">${escapeHtml(bObj?.name || "Binder")}</span>
+        </div>
+        <button type="button" class="history-del-btn" onclick="deleteCollectionBinder('${escapeHtml(colActiveBinderId)}')">Delete</button>
+      </div>
+    `;
   }
 
   if (!filtered.length) {
-    container.innerHTML = `${backBarHtml}<p class="muted">No cards found.</p>`;
+    container.innerHTML = `${backBarHtml}<p class="muted">${colActiveBinderId ? "This binder is empty. Tap any card in All Cards or Expansions to add it here." : "No cards found."}</p>`;
     return;
   }
 
@@ -5792,6 +5939,32 @@ $("btn-col-view-grid")?.addEventListener("click", () => {
   renderCollectionList();
 });
 
+window.toggleCardInBinder = async function (itemId, binderId) {
+  const bKey = String(binderId);
+  const cKey = String(itemId);
+  if (!binderItemsMap.has(bKey)) binderItemsMap.set(bKey, new Set());
+  const set = binderItemsMap.get(bKey);
+  const isIn = set.has(cKey);
+
+  if (isIn) {
+    set.delete(cKey);
+    await sb
+      .from("user_binder_items")
+      .delete()
+      .eq("binder_id", binderId)
+      .eq("collection_item_id", itemId);
+  } else {
+    set.add(cKey);
+    await sb
+      .from("user_binder_items")
+      .upsert({ binder_id: binderId, collection_item_id: itemId });
+  }
+
+  const item = myCollectionItems.find((x) => String(x.id) === cKey);
+  if (item) refreshColDetailModalUi(item);
+  renderCollectionList();
+};
+
 function refreshColDetailModalUi(item) {
   const qty = Math.max(1, Number(item.quantity || 1));
   const unitP = getCollectionUnitPrice(item);
@@ -5820,6 +5993,20 @@ function refreshColDetailModalUi(item) {
   if (foilBtn) {
     foilBtn.textContent = item.foil ? "✨ Foil" : "Non-Foil";
     foilBtn.classList.toggle("active", Boolean(item.foil));
+  }
+
+  const bWrap = $("col-detail-binders");
+  if (bWrap) {
+    if (!myBinders.length) {
+      bWrap.innerHTML = `<span class="muted" style="font-size:11px;">No binders created yet.</span>`;
+    } else {
+      bWrap.innerHTML = myBinders
+        .map((b) => {
+          const active = binderItemsMap.get(String(b.id))?.has(String(item.id));
+          return `<button type="button" class="detail-binder-chip ${active ? "active" : ""}" onclick="toggleCardInBinder('${escapeHtml(item.id)}', '${escapeHtml(b.id)}')">${active ? "✓ " : "+ "}${escapeHtml(b.name)}</button>`;
+        })
+        .join("");
+    }
   }
 }
 
