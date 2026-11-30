@@ -3067,3 +3067,56 @@ input[type="date"] {
   border-color: rgba(148, 163, 184, 0.35);
   color: #cbd5e1;
 }
+/* ---- FIX SAFE AREA iOS PWA (ALTO E BASSO UNIFORMI) ---- */
+:root {
+  --nav-height: 62px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html, body {
+  min-height: 100dvh;
+  background-color: #0e1118;
+}
+
+/* Spazio uniforme in cima e in fondo per tutte le pagine */
+#app {
+  padding-top: calc(var(--safe-top) + 12px) !important;
+  padding-bottom: calc(var(--nav-height) + var(--safe-bottom) + 18px) !important;
+  min-height: 100dvh;
+  box-sizing: border-box;
+}
+
+/* Evita margini inferiori diversi tra una tab e l'altra */
+.tab-panel {
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.tab-panel > .card:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* Barra di navigazione fissa e identica su tutte le pagine */
+.bottom-nav {
+  position: fixed !important;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--nav-height) + var(--safe-bottom)) !important;
+  padding-bottom: var(--safe-bottom) !important;
+  box-sizing: border-box;
+  z-index: 50;
+}
+
+/* Tasto + flottante sempre alla stessa altezza sopra la bottom-nav */
+.fab-add-btn,
+.floating-add-btn {
+  bottom: calc(var(--nav-height) + var(--safe-bottom) + 14px) !important;
+}
+
+/* Lo Scanner resta a tutto schermo fino alla barra di navigazione */
+.scanner-full-view {
+  top: 0;
+  bottom: calc(var(--nav-height) + var(--safe-bottom)) !important;
+}
