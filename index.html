@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ManaStat Companion</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=22" />
+  <link rel="stylesheet" href="style.css?v=25" />
 </head>
 <body>
   <div id="app">
@@ -623,7 +623,7 @@
       <!-- TAB 4: COLLECTION -->
       <section id="tab-my-collection" class="tab-panel">
         <div class="card">
-          <!-- TOP OVERVIEW: visible only in sets list -->
+          <!-- TOP OVERVIEW: visible in sets list & all cards -->
           <div id="col-overview-top">
             <div class="decks-list-header">
               <h2>My Collection</h2>
@@ -648,6 +648,12 @@
                 <div id="col-kpi-sets" class="col-kpi-val">0</div>
                 <div class="col-kpi-sub">expansions</div>
               </div>
+            </div>
+
+            <!-- VIEW MODE: EXPANSIONS / ALL CARDS -->
+            <div class="col-mode-tabs">
+              <button type="button" id="btn-col-mode-sets" class="col-mode-btn active">Expansions</button>
+              <button type="button" id="btn-col-mode-all" class="col-mode-btn">All Cards</button>
             </div>
 
             <!-- SEARCH -->
@@ -778,15 +784,58 @@
 
             <div class="col-detail-controls-row">
               <span id="col-detail-price" class="card-price-pill">—</span>
-              <div class="deck-qty-controls">
+              <div id="col-detail-qty-wrap" class="deck-qty-controls">
                 <button type="button" id="btn-col-detail-minus" class="deck-qty-btn">−</button>
                 <span id="col-detail-qty" class="deck-qty-num">1</span>
                 <button type="button" id="btn-col-detail-plus" class="deck-qty-btn">+</button>
               </div>
             </div>
+
+            <a id="btn-col-cardmarket" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-cardmarket">
+              Open on Cardmarket ↗
+            </a>
+
+            <div id="col-detail-edit-box" class="col-detail-edit-box">
+              <div class="col-detail-field">
+                <label for="col-detail-edition">Edition / Printing</label>
+                <select id="col-detail-edition">
+                  <option value="">Loading printings...</option>
+                </select>
+              </div>
+
+              <div class="col-detail-edit-grid">
+                <div class="col-detail-field">
+                  <label for="col-detail-condition">Condition</label>
+                  <select id="col-detail-condition">
+                    <option value="NM">NM</option>
+                    <option value="LP">LP</option>
+                    <option value="MP">MP</option>
+                    <option value="HP">HP</option>
+                    <option value="DMG">DMG</option>
+                  </select>
+                </div>
+                <div class="col-detail-field">
+                  <label for="col-detail-lang">Language</label>
+                  <select id="col-detail-lang">
+                    <option value="EN">EN</option>
+                    <option value="IT">IT</option>
+                    <option value="JP">JP</option>
+                    <option value="DE">DE</option>
+                    <option value="FR">FR</option>
+                    <option value="ES">ES</option>
+                  </select>
+                </div>
+                <div class="col-detail-field">
+                  <label>Finish</label>
+                  <button type="button" id="btn-col-detail-foil" class="col-detail-foil-btn">Non-Foil</button>
+                </div>
+              </div>
+            </div>
+
+            <p id="col-detail-status" class="status"></p>
+            <button id="btn-close-col-detail" type="button" class="btn primary" style="margin-top:8px;">Close</button>
           </div>
         </div>
-      </section>
 
       <!-- TAB 5: FULLSCREEN SCANNER -->
       <section id="tab-collection" class="tab-panel">
@@ -1025,6 +1074,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>
