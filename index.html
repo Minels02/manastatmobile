@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ManaStat Companion</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="style.css?v=27" />
 </head>
 <body>
   <div id="app">
@@ -651,12 +651,13 @@
               </div>
             </div>
 
-            <!-- VIEW MODE: EXPANSIONS / ALL CARDS -->
+    
+            <!-- VIEW MODE: EXPANSIONS / ALL CARDS / BINDERS -->
             <div class="col-mode-tabs">
               <button type="button" id="btn-col-mode-sets" class="col-mode-btn active">Expansions</button>
               <button type="button" id="btn-col-mode-all" class="col-mode-btn">All Cards</button>
+              <button type="button" id="btn-col-mode-binders" class="col-mode-btn">Binders</button>
             </div>
-
             <!-- SEARCH -->
             <div class="deck-search-row" style="margin-top:8px;">
               <input
@@ -831,8 +832,12 @@
                   <button type="button" id="btn-col-detail-foil" class="col-detail-foil-btn">Non-Foil</button>
                 </div>
               </div>
-            </div>
 
+              <div class="col-detail-field">
+                <label>Binders</label>
+                <div id="col-detail-binders" class="detail-binders-row"></div>
+              </div>
+            </div>
             <p id="col-detail-status" class="status"></p>
             <button id="btn-close-col-detail" type="button" class="btn primary" style="margin-top:8px;">Close</button>
           </div>
@@ -1078,6 +1083,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>
