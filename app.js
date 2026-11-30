@@ -5147,15 +5147,71 @@ $("btn-back-from-pub-deck")?.addEventListener("click", () => {
 
 // ---- MY COLLECTION PAGE ----
 let myCollectionItems = [];
+let colViewTab = "sets"; // "sets" | "all"
 let colActiveSetCode = null;
+let colCompletionMode = false;
+let colCompletionFilter = "all"; // "all" | "owned" | "missing"
+let colCompletionCards = [];
+let colCompletionCache = new Map();
 let colViewMode = "list";
 let colSortMode = "set";
 let colActiveDetailId = null;
+let colDetailPrints = [];
+let colRealtimeChannel = null;
+let colLiveToastTimer = null;
 
 let colAddSearchResults = [];
 let colAddSearchTimer = null;
 let colAddPrints = [];
 let colAddSelectedPrint = null;
+
+function showColLiveToast(msg) {
+  let el = document.getElementById("col-live-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "col-live-toast";
+    el.className = "live-toast hidden";
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(colLiveToastTimer);
+  colLiveToastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+}
+
+function subscribeCollectionRealtime() {
+  if (!currentUser || colRealtimeChannel) return;
+  colRealtimeChannel = sb
+    .channel(`user_collection_live_${currentUser.id}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "user_collection",
+        filter: `user_id=eq.${currentUser.id}`,
+      },
+      (payload) => {
+        if (payload.eventType === "INSERT" && payload.new) {
+          const row = payload.new;
+          if (!myCollectionItems.some((x) => String(x.id) === String(row.id))) {
+            myCollectionItems.push(row);
+          }
+          showColLiveToast(`Added ${row.name} [${row.set_code || ""}]`);
+        } else if (payload.eventType === "UPDATE" && payload.new) {
+          const row = payload.new;
+          const idx = myCollectionItems.findIndex((x) => String(x.id) === String(row.id));
+          if (idx !== -1) myCollectionItems[idx] = row;
+          else myCollectionItems.push(row);
+        } else if (payload.eventType === "DELETE" && payload.old) {
+          myCollectionItems = myCollectionItems.filter((x) => String(x.id) !== String(payload.old.id));
+        }
+        updateCollectionKpis();
+        renderCollectionList();
+      }
+    )
+    .subscribe();
+}
 
 function getCollectionUnitPrice(item) {
   if (!item) return null;
@@ -5193,6 +5249,7 @@ async function loadUserCollection() {
   setStatus($("col-page-status"), "");
   updateCollectionKpis();
   renderCollectionList();
+  subscribeCollectionRealtime();
 }
 
 function updateCollectionKpis() {
@@ -5309,18 +5366,92 @@ function buildCollectionSections(list, sortMode) {
   return [{ title: null, items: list.slice().sort(compareByCollectorNumber) }];
 }
 
+function syncCollectionFloatingBar() {
+  const showBar = (colActiveSetCode && !colCompletionMode) || colViewTab === "all";
+  $("col-floating-bar")?.classList.toggle("hidden", !showBar);
+}
+
+$("btn-col-mode-sets")?.addEventListener("click", () => {
+  colViewTab = "sets";
+  colActiveSetCode = null;
+  colCompletionMode = false;
+  $("btn-col-mode-sets").classList.add("active");
+  $("btn-col-mode-all").classList.remove("active");
+  $("col-overview-top")?.classList.remove("hidden");
+  syncCollectionFloatingBar();
+  renderCollectionList();
+});
+
+$("btn-col-mode-all")?.addEventListener("click", () => {
+  colViewTab = "all";
+  colActiveSetCode = null;
+  colCompletionMode = false;
+  $("btn-col-mode-all").classList.add("active");
+  $("btn-col-mode-sets").classList.remove("active");
+  $("col-overview-top")?.classList.remove("hidden");
+  syncCollectionFloatingBar();
+  renderCollectionList();
+});
+
 window.openCollectionSet = function (setCode) {
   colActiveSetCode = String(setCode || "").toUpperCase();
+  colCompletionMode = false;
   $("col-overview-top")?.classList.add("hidden");
-  $("col-floating-bar")?.classList.remove("hidden");
+  syncCollectionFloatingBar();
   renderCollectionList();
   window.scrollTo({ top: 0, behavior: "instant" });
 };
 
 window.closeCollectionSet = function () {
   colActiveSetCode = null;
+  colCompletionMode = false;
   $("col-overview-top")?.classList.remove("hidden");
-  $("col-floating-bar")?.classList.add("hidden");
+  syncCollectionFloatingBar();
+  renderCollectionList();
+};
+
+window.openSetCompletionView = async function () {
+  if (!colActiveSetCode) return;
+  colCompletionMode = true;
+  colCompletionFilter = "all";
+  syncCollectionFloatingBar();
+  const container = $("col-cards-container");
+  container.innerHTML = `<p class="muted" style="text-align:center;padding:20px 0;">Loading full set [${escapeHtml(colActiveSetCode)}] from Scryfall...</p>`;
+
+  if (colCompletionCache.has(colActiveSetCode)) {
+    colCompletionCards = colCompletionCache.get(colActiveSetCode);
+    renderCollectionList();
+    return;
+  }
+
+  try {
+    let url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`e:${colActiveSetCode.toLowerCase()}`)}&unique=prints&order=set`;
+    const all = [];
+    let pages = 0;
+    while (url && pages < 4) {
+      const resp = await fetch(url);
+      if (!resp.ok) break;
+      const json = await resp.json();
+      if (Array.isArray(json.data)) all.push(...json.data);
+      url = json.has_more ? json.next_page : null;
+      pages += 1;
+    }
+    colCompletionCache.set(colActiveSetCode, all);
+    colCompletionCards = all;
+    renderCollectionList();
+  } catch {
+    container.innerHTML = `<p class="muted">Failed to load set from Scryfall.</p>`;
+  }
+};
+
+window.closeSetCompletionView = function () {
+  colCompletionMode = false;
+  syncCollectionFloatingBar();
+  renderCollectionList();
+};
+
+window.setCompletionFilter = function (f) {
+  colCompletionFilter = f;
   renderCollectionList();
 };
 
@@ -5334,9 +5465,82 @@ function renderCollectionList() {
     return;
   }
 
+  // SET COMPLETION VIEW (Owned in color, Missing in grayscale)
+  if (colActiveSetCode && colCompletionMode) {
+    container.classList.remove("in-set-view");
+    const ownedInSet = myCollectionItems.filter(
+      (it) => String(it.set_code || "").toUpperCase() === colActiveSetCode
+    );
+    const ownedById = new Map();
+    const ownedByNum = new Map();
+    for (const it of ownedInSet) {
+      if (it.scryfall_id) ownedById.set(String(it.scryfall_id), it);
+      if (it.collector_number) ownedByNum.set(String(it.collector_number).toLowerCase(), it);
+    }
+
+    const totalSet = colCompletionCards.length;
+    let ownedCount = 0;
+    const enriched = colCompletionCards.map((sc) => {
+      const owned =
+        ownedById.get(String(sc.id)) ||
+        ownedByNum.get(String(sc.collector_number || "").toLowerCase()) ||
+        null;
+      if (owned) ownedCount += 1;
+      return { sc, owned };
+    });
+
+    const pct = totalSet > 0 ? Math.round((ownedCount / totalSet) * 100) : 0;
+    const shown = enriched.filter((e) => {
+      if (colCompletionFilter === "owned") return Boolean(e.owned);
+      if (colCompletionFilter === "missing") return !e.owned;
+      return true;
+    });
+
+    const headerHtml = `
+      <div class="col-completion-header">
+        <div class="col-completion-top">
+          <button type="button" class="col-back-sets-btn" onclick="closeSetCompletionView()">← Back</button>
+          <span class="col-set-name">${escapeHtml(colActiveSetCode)} · ${ownedCount}/${totalSet} (${pct}%)</span>
+        </div>
+        <div class="col-completion-bar-bg">
+          <div class="col-completion-bar-fill" style="width:${pct}%;"></div>
+        </div>
+        <div class="col-completion-filters">
+          <button type="button" class="col-mode-btn ${colCompletionFilter === "all" ? "active" : ""}" onclick="setCompletionFilter('all')">All (${totalSet})</button>
+          <button type="button" class="col-mode-btn ${colCompletionFilter === "owned" ? "active" : ""}" onclick="setCompletionFilter('owned')">Owned (${ownedCount})</button>
+          <button type="button" class="col-mode-btn ${colCompletionFilter === "missing" ? "active" : ""}" onclick="setCompletionFilter('missing')">Missing (${Math.max(0, totalSet - ownedCount)})</button>
+        </div>
+      </div>
+    `;
+
+    const gridHtml = shown
+      .map(({ sc, owned }) => {
+        const img = sc.image_uris?.normal || sc.card_faces?.[0]?.image_uris?.normal || "";
+        const price = extractScryfallEurPrice(sc, false);
+        const clickAttr = owned
+          ? `onclick="openCollectionCardDetail('${escapeHtml(owned.id)}')"`
+          : "";
+        return `
+          <div class="col-grid-tile ${owned ? (owned.foil ? "is-foil" : "") : "is-missing"}">
+            <div class="col-grid-img-wrap" ${clickAttr}>
+              ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(sc.name || "")}" loading="lazy" />` : `<div class="deck-stack-fallback">${escapeHtml(sc.name || "")}</div>`}
+              ${owned ? `<span class="col-qty-overlay-badge">${Math.max(1, Number(owned.quantity || 1))}x</span>` : ""}
+              ${price !== null ? `<span class="col-price-overlay-badge">${formatEur(price)}</span>` : ""}
+            </div>
+            <div class="col-grid-card-name">${escapeHtml(sc.name || "")}</div>
+          </div>
+        `;
+      })
+      .join("");
+
+    container.innerHTML = `${headerHtml}<div class="col-grid">${gridHtml}</div>`;
+    return;
+  }
+
   const filtered = getFilteredCollectionItems();
 
-  if (!colActiveSetCode) {
+  // EXPANSIONS LIST VIEW
+  if (!colActiveSetCode && colViewTab === "sets") {
     container.classList.remove("in-set-view");
 
     const bySet = new Map();
@@ -5386,25 +5590,23 @@ function renderCollectionList() {
 
   container.classList.add("in-set-view");
 
-  const setVal = filtered.reduce((s, it) => {
-    const p = getCollectionUnitPrice(it);
-    return s + (p !== null ? p * Math.max(1, Number(it.quantity || 1)) : 0);
-  }, 0);
-  const setName = filtered[0]?.set_name || colActiveSetCode;
-
-  const backBarHtml = `
-    <div class="col-active-set-bar">
-      <button type="button" class="col-back-sets-btn" onclick="closeCollectionSet()">← Sets</button>
-      <div class="col-set-left" style="min-width:0;">
-        <span class="col-set-code">${escapeHtml(colActiveSetCode)}</span>
-        <span class="col-set-name">${escapeHtml(setName)}</span>
+  let backBarHtml = "";
+  if (colActiveSetCode) {
+    const setName = filtered[0]?.set_name || colActiveSetCode;
+    backBarHtml = `
+      <div class="col-active-set-bar">
+        <button type="button" class="col-back-sets-btn" onclick="closeCollectionSet()">← Sets</button>
+        <div class="col-set-left" style="min-width:0;">
+          <span class="col-set-code">${escapeHtml(colActiveSetCode)}</span>
+          <span class="col-set-name">${escapeHtml(setName)}</span>
+        </div>
+        <button type="button" class="col-completion-btn" onclick="openSetCompletionView()">Completion</button>
       </div>
-      <span class="col-set-right">€ ${setVal.toFixed(2)}</span>
-    </div>
-  `;
+    `;
+  }
 
   if (!filtered.length) {
-    container.innerHTML = `${backBarHtml}<p class="muted">No cards in this set.</p>`;
+    container.innerHTML = `${backBarHtml}<p class="muted">No cards found.</p>`;
     return;
   }
 
@@ -5590,15 +5792,10 @@ $("btn-col-view-grid")?.addEventListener("click", () => {
   renderCollectionList();
 });
 
-window.openCollectionCardDetail = function (itemId) {
-  const item = myCollectionItems.find((x) => String(x.id) === String(itemId));
-  if (!item) return;
-  colActiveDetailId = item.id;
-
+function refreshColDetailModalUi(item) {
   const qty = Math.max(1, Number(item.quantity || 1));
   const unitP = getCollectionUnitPrice(item);
   const img = item.card_image_url || toNormalCardUrl(item.image_url || "");
-
   $("col-detail-img").src = img || "";
   $("col-detail-img-wrap")?.classList.toggle("is-foil", Boolean(item.foil));
   $("col-detail-foil-badge")?.classList.toggle("hidden", !item.foil);
@@ -5609,13 +5806,115 @@ window.openCollectionCardDetail = function (itemId) {
     item.collector_number ? `#${item.collector_number}` : "",
     rar,
   ].filter(Boolean).join(" · ");
-
   $("col-detail-qty").textContent = String(qty);
   $("col-detail-price").textContent =
     unitP !== null ? `${formatEur(unitP)} · Tot ${formatEur(unitP * qty)}` : "—";
 
+  const cmBtn = $("btn-col-cardmarket");
+  if (cmBtn) {
+    cmBtn.href = `https://www.cardmarket.com/en/Magic/Products/Search?searchString=${encodeURIComponent(item.name || "")}`;
+  }
+  if ($("col-detail-condition")) $("col-detail-condition").value = item.condition || "NM";
+  if ($("col-detail-lang")) $("col-detail-lang").value = item.language || "EN";
+  const foilBtn = $("btn-col-detail-foil");
+  if (foilBtn) {
+    foilBtn.textContent = item.foil ? "✨ Foil" : "Non-Foil";
+    foilBtn.classList.toggle("active", Boolean(item.foil));
+  }
+}
+
+window.openCollectionCardDetail = async function (itemId) {
+  const item = myCollectionItems.find((x) => String(x.id) === String(itemId));
+  if (!item) return;
+  colActiveDetailId = item.id;
+  colDetailPrints = [];
+  setStatus($("col-detail-status"), "");
+  refreshColDetailModalUi(item);
+
+  const edSel = $("col-detail-edition");
+  if (edSel) edSel.innerHTML = `<option value="">Loading printings...</option>`;
   $("col-detail-modal")?.classList.remove("hidden");
+
+  if (item.name && edSel) {
+    try {
+      const cleanName = String(item.name).split("//")[0].trim();
+      const resp = await fetch(
+        `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`!"${cleanName}"`)}&unique=prints&order=released&dir=desc`
+      );
+      if (resp.ok) {
+        const json = await resp.json();
+        colDetailPrints = json.data || [];
+        if (colDetailPrints.length && String(colActiveDetailId) === String(item.id)) {
+          let selIdx = colDetailPrints.findIndex((p) => p.id === item.scryfall_id);
+          if (selIdx === -1) selIdx = 0;
+          edSel.innerHTML = colDetailPrints
+            .map((p, i) => {
+              const sc = String(p.set || "").toUpperCase();
+              const cn = p.collector_number ? `#${p.collector_number}` : "";
+              return `<option value="${i}">[${escapeHtml(sc)}] ${escapeHtml(p.set_name || sc)} ${escapeHtml(cn)}</option>`;
+            })
+            .join("");
+          edSel.value = String(selIdx);
+        }
+      }
+    } catch {
+      edSel.innerHTML = `<option value="">No alternative printings</option>`;
+    }
+  }
 };
+
+async function updateActiveCollectionItem(patch) {
+  const item = myCollectionItems.find((x) => String(x.id) === String(colActiveDetailId));
+  if (!item) return;
+  setStatus($("col-detail-status"), "Saving...");
+  const { error } = await sb
+    .from("user_collection")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", item.id)
+    .eq("user_id", currentUser.id);
+  if (error) {
+    setStatus($("col-detail-status"), error.message, "err");
+    return;
+  }
+  Object.assign(item, patch);
+  refreshColDetailModalUi(item);
+  updateCollectionKpis();
+  renderCollectionList();
+  setStatus($("col-detail-status"), "Saved!", "ok");
+}
+
+$("col-detail-edition")?.addEventListener("change", async (e) => {
+  const pr = colDetailPrints[parseInt(e.target.value, 10)];
+  if (!pr) return;
+  const normalUrl = pr.image_uris?.normal || pr.card_faces?.[0]?.image_uris?.normal || "";
+  const artUrl = pr.image_uris?.art_crop || pr.card_faces?.[0]?.image_uris?.art_crop || normalUrl;
+  await updateActiveCollectionItem({
+    scryfall_id: pr.id || "",
+    set_code: String(pr.set || "").toUpperCase(),
+    set_name: pr.set_name || "",
+    collector_number: String(pr.collector_number || ""),
+    released_at: pr.released_at || "",
+    rarity: String(pr.rarity || "").toLowerCase(),
+    image_url: artUrl,
+    card_image_url: normalUrl,
+    price_eur: extractScryfallEurPrice(pr, false),
+    price_eur_foil: extractScryfallEurPrice(pr, true),
+  });
+});
+
+$("col-detail-condition")?.addEventListener("change", (e) => {
+  updateActiveCollectionItem({ condition: e.target.value });
+});
+
+$("col-detail-lang")?.addEventListener("change", (e) => {
+  updateActiveCollectionItem({ language: e.target.value });
+});
+
+$("btn-col-detail-foil")?.addEventListener("click", () => {
+  const item = myCollectionItems.find((x) => String(x.id) === String(colActiveDetailId));
+  if (!item) return;
+  updateActiveCollectionItem({ foil: !item.foil });
+});
 
 $("btn-col-detail-minus")?.addEventListener("click", () => {
   if (colActiveDetailId) changeCollectionQty(colActiveDetailId, -1);
@@ -5625,13 +5924,17 @@ $("btn-col-detail-plus")?.addEventListener("click", () => {
   if (colActiveDetailId) changeCollectionQty(colActiveDetailId, 1);
 });
 
+$("btn-close-col-detail")?.addEventListener("click", () => {
+  colActiveDetailId = null;
+  $("col-detail-modal")?.classList.add("hidden");
+});
+
 $("col-detail-modal")?.addEventListener("click", (e) => {
   if (e.target === $("col-detail-modal")) {
     colActiveDetailId = null;
     $("col-detail-modal")?.classList.add("hidden");
   }
 });
-
 // ---- ADD CARD TO COLLECTION MODAL ----
 $("btn-open-col-add")?.addEventListener("click", () => {
   colAddSearchResults = [];
