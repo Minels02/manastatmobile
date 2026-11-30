@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ManaStat Companion</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=25" />
+  <link rel="stylesheet" href="style.css?v=26" />
 </head>
 <body>
   <div id="app">
@@ -60,6 +60,7 @@
         </div>
       </div>
     </div>
+
     <!-- MAIN APP -->
     <main id="main-view" class="hidden">
       <!-- TAB 1: DECKS -->
@@ -674,7 +675,7 @@
           <div id="col-cards-container" class="col-cards-container"></div>
         </div>
 
-        <!-- FLOATING BAR (visible inside an expansion) -->
+        <!-- FLOATING BAR (visible inside an expansion or All Cards) -->
         <div id="col-floating-bar" class="col-floating-bar hidden">
           <div id="col-sort-dropup" class="col-dropup">
             <button type="button" id="btn-col-sort-trigger" class="col-dropup-btn">
@@ -836,6 +837,7 @@
             <button id="btn-close-col-detail" type="button" class="btn primary" style="margin-top:8px;">Close</button>
           </div>
         </div>
+      </section>
 
       <!-- TAB 5: FULLSCREEN SCANNER -->
       <section id="tab-collection" class="tab-panel">
@@ -973,11 +975,13 @@
             <div id="kpi-friends-sub" class="kpi-sub">Connected</div>
           </div>
         </div>
+
         <!-- PENDING FRIEND REQUESTS -->
         <div id="profile-friend-requests-section" class="group-invites-box hidden">
           <div class="group-invites-title">Pending Friend Requests</div>
           <div id="profile-friend-requests-list" class="group-invites-list"></div>
         </div>
+
         <div class="card profile-fav-deck-card">
           <div class="kpi-label">Favorite Deck</div>
           <div id="profile-fav-deck-name" class="profile-fav-deck-name">None</div>
@@ -1074,6 +1078,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
 </body>
 </html>
