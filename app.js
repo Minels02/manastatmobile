@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.8";
+const APP_UI_VERSION = "v4.9";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -7314,7 +7314,7 @@ async function loadProfile() {
   renderMyProfileCardsGrid();
 }
 
-// ---- SCANNER QUEUE FOLDER (REVIEW, FOIL, EXPANSION, QTY -> SAVE ALL) ----
+// ---- SCANNER QUEUE FOLDER (REVIEW, FOIL, EXPANSION, BINDER / DECK, QTY -> SAVE ALL) ----
 let scanQueue = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_SCAN_QUEUE_KEY) || "[]");
@@ -7324,6 +7324,8 @@ let scanQueue = (() => {
   }
 })();
 const scanQueuePrintsCache = new Map();
+let scanQueueDest = "collection"; // "collection" | "deck"
+let scanQueueTargetDeckId = "";
 
 function saveScanQueueToStorage() {
   try {
@@ -7342,6 +7344,54 @@ function updateScanQueueBadge() {
   if ($("scan-queue-count")) $("scan-queue-count").textContent = String(total);
   if ($("scan-queue-modal-count")) $("scan-queue-modal-count").textContent = String(total);
 }
+
+function renderScanQueueDestControls() {
+  $("btn-scan-dest-col")?.classList.toggle("active", scanQueueDest === "collection");
+  $("btn-scan-dest-deck")?.classList.toggle("active", scanQueueDest === "deck");
+
+  const deckSel = $("scan-queue-deck-select");
+  if (deckSel) {
+    deckSel.classList.toggle("hidden", scanQueueDest !== "deck");
+    if (myDecks.length > 0) {
+      if (!scanQueueTargetDeckId || !myDecks.some((d) => String(d.id) === String(scanQueueTargetDeckId))) {
+        scanQueueTargetDeckId = String(myDecks[0].id);
+      }
+      deckSel.innerHTML = myDecks
+        .map(
+          (d) =>
+            `<option value="${escapeHtml(d.id)}" ${String(d.id) === String(scanQueueTargetDeckId) ? "selected" : ""}>${escapeHtml(d.name || "Untitled")} (${escapeHtml(getDeckFormatLabel(d))})</option>`
+        )
+        .join("");
+    } else {
+      scanQueueTargetDeckId = "";
+      deckSel.innerHTML = `<option value="">No decks available</option>`;
+    }
+  }
+
+  const okBtn = $("btn-scan-queue-ok");
+  if (okBtn) {
+    okBtn.textContent = scanQueueDest === "deck" ? "OK · Add to Deck" : "OK · Save to Collection";
+  }
+}
+
+$("btn-scan-dest-col")?.addEventListener("click", () => {
+  scanQueueDest = "collection";
+  renderScanQueueDestControls();
+  renderScanQueueModalList();
+});
+
+$("btn-scan-dest-deck")?.addEventListener("click", async () => {
+  scanQueueDest = "deck";
+  if (!myDecks.length && currentUser) {
+    await loadDecks();
+  }
+  renderScanQueueDestControls();
+  renderScanQueueModalList();
+});
+
+$("scan-queue-deck-select")?.addEventListener("change", (e) => {
+  scanQueueTargetDeckId = String(e.target.value || "");
+});
 
 function addCardToScanQueue(cardPayload) {
   const sid = String(cardPayload.scryfall_id || "");
@@ -7369,6 +7419,7 @@ function addCardToScanQueue(cardPayload) {
       price_eur_foil: cardPayload.price_eur_foil ?? null,
       foil: false,
       quantity: 1,
+      binder_id: "",
     });
   }
   saveScanQueueToStorage();
@@ -7437,6 +7488,24 @@ function renderScanQueueModalList() {
         `;
       }
 
+      let binderHtml = "";
+      if (scanQueueDest === "collection") {
+        const curBinder = String(it.binder_id || "");
+        const binderOpts = myBinders
+          .map(
+            (b) =>
+              `<option value="${escapeHtml(b.id)}" ${String(b.id) === curBinder ? "selected" : ""}>Binder: ${escapeHtml(b.name || "Binder")}</option>`
+          )
+          .join("");
+        const emptyLabel = myBinders.length ? "Collection only (No Binder)" : "Collection only (No binders yet)";
+        binderHtml = `
+          <select class="scan-queue-set-select scan-queue-binder-select" onchange="changeScanQueueBinder(${idx}, this.value)">
+            <option value="" ${!curBinder ? "selected" : ""}>${emptyLabel}</option>
+            ${binderOpts}
+          </select>
+        `;
+      }
+
       return `
         <div class="scan-queue-item">
           <div class="scan-queue-item-top">
@@ -7447,6 +7516,7 @@ function renderScanQueueModalList() {
             </div>
           </div>
           ${expansionHtml}
+          ${binderHtml}
           <div class="scan-queue-controls-row">
             <label class="scan-queue-foil-label">
               <input type="checkbox" ${it.foil ? "checked" : ""} onchange="toggleScanQueueFoil(${idx}, this.checked)" />
@@ -7463,6 +7533,12 @@ function renderScanQueueModalList() {
     })
     .join("");
 }
+
+window.changeScanQueueBinder = function (idx, binderId) {
+  if (!scanQueue[idx]) return;
+  scanQueue[idx].binder_id = String(binderId || "");
+  saveScanQueueToStorage();
+};
 
 window.toggleScanQueueFoil = function (idx, isFoil) {
   if (!scanQueue[idx]) return;
@@ -7514,6 +7590,15 @@ window.changeScanQueuePrint = function (idx, printIdxRaw) {
 $("btn-open-scan-queue")?.addEventListener("click", async () => {
   setStatus($("scan-queue-status"), "");
   $("scan-queue-modal")?.classList.remove("hidden");
+
+  if (currentUser) {
+    const preload = [];
+    if (!myBinders.length) preload.push(loadUserBinders());
+    if (!myDecks.length) preload.push(loadDecks());
+    if (preload.length) await Promise.all(preload);
+  }
+
+  renderScanQueueDestControls();
   renderScanQueueModalList();
 
   const uniqueNames = Array.from(new Set(scanQueue.map((it) => it.name).filter(Boolean)));
@@ -7585,10 +7670,163 @@ async function saveCardPayloadToCollection(cardPayload, isFoil, qty = 1) {
       })
       .eq("id", existing.id);
     if (error) throw new Error(error.message);
-  } else {
-    const { error } = await sb.from("user_collection").insert(rowToInsert);
-    if (error) throw new Error(error.message);
+    return existing.id;
   }
+
+  const { data: inserted, error } = await sb
+    .from("user_collection")
+    .insert(rowToInsert)
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  return inserted?.id || null;
+}
+
+async function saveScanQueueToDeck(targetDeckId, queueItems) {
+  const deck = myDecks.find((d) => String(d.id) === String(targetDeckId));
+  if (!deck) throw new Error("Selected deck not found.");
+
+  const [{ data: dbRows }, { data: histRows }] = await Promise.all([
+    sb
+      .from("deck_cards")
+      .select("id, name, type_line, oracle_text, mana_cost, image_url, quantity, is_commander, scryfall_id")
+      .eq("deck_id", deck.id),
+    sb.from("deck_history").select("played_on").eq("deck_id", deck.id),
+  ]);
+
+  const deckCards = mergeDeckCardsWithJson(dbRows || [], deck.cards_json);
+  let changelog = Array.isArray(deck.changelog_json)
+    ? deck.changelog_json.map((e) => ({ ...e }))
+    : [];
+
+  // Merge scanned items by scryfall_id or name
+  const merged = new Map();
+  for (const it of queueItems) {
+    const k = String(it.scryfall_id || it.name || "").toLowerCase();
+    if (!k) continue;
+    const qty = Math.max(1, Number(it.quantity || 1));
+    if (merged.has(k)) {
+      merged.get(k).quantity += qty;
+    } else {
+      merged.set(k, { ...it, quantity: qty });
+    }
+  }
+
+  const toInsert = [];
+  for (const item of merged.values()) {
+    const existing = deckCards.find(
+      (c) =>
+        (item.scryfall_id && c.scryfall_id === item.scryfall_id) ||
+        String(c.name || "").toLowerCase() === String(item.name || "").toLowerCase()
+    );
+
+    if (existing) {
+      if (!existing.is_commander) {
+        const oldQty = Math.max(1, Number(existing.quantity || 1));
+        const newQty = oldQty + item.quantity;
+        existing.quantity = newQty;
+        if (existing.id) {
+          const { error: uErr } = await sb
+            .from("deck_cards")
+            .update({ quantity: newQty })
+            .eq("id", existing.id);
+          if (uErr) throw new Error(uErr.message);
+        }
+        changelog = applyCardDeltaToChangelog(changelog, histRows || [], existing.name, oldQty, newQty);
+      }
+    } else {
+      const normalUrl = item.card_image_url || toNormalCardUrl(item.image_url || "");
+      const setLower = String(item.set_code || "").trim().toLowerCase();
+      const newCardObj = {
+        deck_id: deck.id,
+        scryfall_id: item.scryfall_id || "",
+        name: item.name || "",
+        type_line: item.type_line || "",
+        oracle_text: item.oracle_text || "",
+        mana_cost: item.mana_cost || "",
+        image_url: normalUrl,
+        card_image_url: normalUrl,
+        color_identity: resolveCardColorIdentity({
+          colors: item.colors,
+          mana_cost: item.mana_cost,
+        }),
+        set: setLower,
+        set_code: setLower.toUpperCase(),
+        set_name: item.set_name || "",
+        collector_number: item.collector_number || "",
+        foil: Boolean(item.foil),
+        price_eur: item.foil ? (item.price_eur_foil ?? item.price_eur ?? null) : (item.price_eur ?? null),
+        quantity: item.quantity,
+        is_commander: false,
+        is_proxy: false,
+        tags: [],
+      };
+      toInsert.push(newCardObj);
+      changelog = applyCardDeltaToChangelog(changelog, histRows || [], newCardObj.name, 0, newCardObj.quantity);
+    }
+  }
+
+  if (toInsert.length > 0) {
+    const dbInsertRows = toInsert.map((c) => ({
+      deck_id: c.deck_id,
+      scryfall_id: c.scryfall_id,
+      name: c.name,
+      type_line: c.type_line,
+      oracle_text: c.oracle_text,
+      mana_cost: c.mana_cost,
+      image_url: c.image_url,
+      quantity: c.quantity,
+      is_commander: false,
+    }));
+    const { data: ins, error: insErr } = await sb
+      .from("deck_cards")
+      .insert(dbInsertRows)
+      .select("id");
+    if (insErr) throw new Error(insErr.message);
+
+    toInsert.forEach((c, idx) => {
+      deckCards.push({ ...c, id: ins?.[idx]?.id || undefined });
+    });
+  }
+
+  const cardsJsonPayload = deckCards.map((c) => {
+    const setLower = String(c.set || c.set_code || "").trim().toLowerCase();
+    return {
+      scryfall_id: c.scryfall_id || "",
+      name: c.name || "",
+      type_line: c.type_line || "",
+      oracle_text: c.oracle_text || "",
+      mana_cost: c.mana_cost || "",
+      image_url: c.image_url || "",
+      card_image_url: c.card_image_url || toNormalCardUrl(c.image_url || ""),
+      color_identity: resolveCardColorIdentity(c),
+      set: setLower,
+      set_code: setLower.toUpperCase(),
+      set_name: c.set_name || "",
+      collector_number: c.collector_number || "",
+      foil: Boolean(c.foil),
+      price_eur: c.price_eur ?? null,
+      quantity: Math.max(1, Number(c.quantity || 1)),
+      is_commander: Boolean(c.is_commander),
+      is_proxy: Boolean(c.is_proxy),
+      tags: Array.isArray(c.tags) ? c.tags : [],
+    };
+  });
+
+  deck.cards_json = cardsJsonPayload;
+  deck.changelog_json = changelog;
+
+  const { error: updDeckErr } = await sb
+    .from("decks")
+    .update({ cards_json: cardsJsonPayload, changelog_json: changelog })
+    .eq("id", deck.id);
+  if (updDeckErr) throw new Error(updDeckErr.message);
+
+  if (String(selectedDeckId) === String(deck.id)) {
+    currentDeckChangelog = changelog;
+    await loadDeckCards(deck);
+  }
+  return deck.name || "Deck";
 }
 
 $("btn-scan-queue-ok")?.addEventListener("click", async () => {
@@ -7601,14 +7839,43 @@ $("btn-scan-queue-ok")?.addEventListener("click", async () => {
   if (btnOk) btnOk.disabled = true;
 
   try {
-    // Merge identical (scryfall_id, foil) entries before saving
+    const totalSaved = getScanQueueTotalCount();
+
+    if (scanQueueDest === "deck") {
+      if (!scanQueueTargetDeckId) {
+        setStatus($("scan-queue-status"), "Please select a deck first.", "err");
+        return;
+      }
+      setStatus($("scan-queue-status"), `Adding ${totalSaved} card${totalSaved === 1 ? "" : "s"} to deck...`);
+      const deckName = await saveScanQueueToDeck(scanQueueTargetDeckId, scanQueue);
+
+      scanQueue = [];
+      saveScanQueueToStorage();
+      updateScanQueueBadge();
+      $("scan-queue-modal")?.classList.add("hidden");
+      setStatus(
+        $("collection-status"),
+        `Added ${totalSaved} card${totalSaved === 1 ? "" : "s"} to "${deckName}"!`,
+        "ok"
+      );
+      await loadDecks();
+      return;
+    }
+
+    // Destination: Collection (+ optional per-card Binder)
     const merged = new Map();
     for (const it of scanQueue) {
       const k = `${it.scryfall_id}|${it.foil ? 1 : 0}`;
+      const qty = Math.max(1, Number(it.quantity || 1));
+      const bid = String(it.binder_id || "").trim();
       if (merged.has(k)) {
-        merged.get(k).quantity += Math.max(1, Number(it.quantity || 1));
+        const cur = merged.get(k);
+        cur.quantity += qty;
+        if (bid) cur._binderIds.add(bid);
       } else {
-        merged.set(k, { ...it, quantity: Math.max(1, Number(it.quantity || 1)) });
+        const binderIds = new Set();
+        if (bid) binderIds.add(bid);
+        merged.set(k, { ...it, quantity: qty, _binderIds: binderIds });
       }
     }
 
@@ -7616,10 +7883,18 @@ $("btn-scan-queue-ok")?.addEventListener("click", async () => {
     setStatus($("scan-queue-status"), `Saving ${items.length} entries to your collection...`);
 
     for (const item of items) {
-      await saveCardPayloadToCollection(item, Boolean(item.foil), item.quantity);
+      const colItemId = await saveCardPayloadToCollection(item, Boolean(item.foil), item.quantity);
+      if (colItemId && item._binderIds && item._binderIds.size > 0) {
+        for (const bid of item._binderIds) {
+          await sb
+            .from("user_binder_items")
+            .upsert({ binder_id: bid, collection_item_id: colItemId });
+          if (!binderItemsMap.has(bid)) binderItemsMap.set(bid, new Set());
+          binderItemsMap.get(bid).add(String(colItemId));
+        }
+      }
     }
 
-    const totalSaved = getScanQueueTotalCount();
     scanQueue = [];
     saveScanQueueToStorage();
     updateScanQueueBadge();
