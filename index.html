@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ManaStat Companion</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=27" />
+  <link rel="stylesheet" href="style.css?v=28" />
 </head>
 <body>
   <div id="app">
@@ -69,6 +69,27 @@
           <div class="decks-list-header">
             <h2>My Decks</h2>
           </div>
+          <div id="decks-overview-panel" class="decks-overview-panel hidden">
+            <div id="decks-overview-pie" class="decks-overview-pie"></div>
+            <div class="decks-overview-kpis">
+              <div class="decks-kpi-tile">
+                <div class="decks-kpi-lbl">Decks</div>
+                <div id="decks-kpi-count" class="decks-kpi-val">0</div>
+              </div>
+              <div class="decks-kpi-tile">
+                <div class="decks-kpi-lbl">Matches</div>
+                <div id="decks-kpi-matches" class="decks-kpi-val">0</div>
+              </div>
+              <div class="decks-kpi-tile">
+                <div class="decks-kpi-lbl">Wins</div>
+                <div id="decks-kpi-wins" class="decks-kpi-val green">0</div>
+              </div>
+              <div class="decks-kpi-tile">
+                <div class="decks-kpi-lbl">Top Deck</div>
+                <div id="decks-kpi-top" class="decks-kpi-val small-txt">—</div>
+              </div>
+            </div>
+          </div>
           <div id="decks-format-filter" class="format-filter-bar hidden"></div>
           <div id="decks-list-container" class="deck-cards-list"></div>
           <p id="deck-list-status" class="status"></p>
@@ -87,7 +108,7 @@
           <div id="deck-detail-hero" class="detail-hero">
             <div class="detail-hero-inner">
               <div class="deck-hero-title-row">
-                <h2 id="deck-detail-title">Deck</h2>
+                <h2 id="deck-detail-title" class="editable-deck-title" title="Tap to rename">Deck</h2>
                 <span id="deck-detail-ci" class="deck-ci-icons"></span>
               </div>
               <div class="deck-hero-bottom-row">
@@ -132,7 +153,10 @@
             <div id="deck-search-card" class="card">
               <div class="deck-search-header">
                 <h3>Add Card</h3>
-                <button id="btn-open-import-deck" type="button" class="deck-import-open-btn">Import List</button>
+                <div class="deck-header-btn-group">
+                  <button id="btn-open-export-deck" type="button" class="deck-import-open-btn">Export</button>
+                  <button id="btn-open-import-deck" type="button" class="deck-import-open-btn">Import List</button>
+                </div>
               </div>
               <div class="deck-search-row">
                 <input
@@ -289,6 +313,29 @@
               <button id="btn-cancel-import-deck" type="button" class="btn">Cancel</button>
               <button id="btn-run-import-deck" type="button" class="btn primary">Import</button>
             </div>
+          </div>
+        </div>
+
+        <!-- MODAL: EXPORT DECKLIST -->
+        <div id="export-deck-modal" class="proposal-overlay hidden">
+          <div class="proposal-card modal-scroll-card">
+            <h2>Export Decklist</h2>
+            <label class="card-proxy-toggle" style="margin:4px 0 8px;">
+              <input id="export-include-set-chk" type="checkbox" />
+              <span>Include Set &amp; Collector #</span>
+            </label>
+            <textarea
+              id="export-deck-textarea"
+              class="import-textarea"
+              rows="10"
+              readonly
+            ></textarea>
+            <p id="export-deck-status" class="status"></p>
+            <div class="proposal-actions">
+              <button id="btn-copy-export-deck" type="button" class="btn primary">Copy</button>
+              <button id="btn-download-export-deck" type="button" class="btn">Download .txt</button>
+            </div>
+            <button id="btn-close-export-deck" type="button" class="btn" style="width:100%;margin-top:8px;">Close</button>
           </div>
         </div>
 
@@ -581,16 +628,13 @@
           </div>
 
           <div class="card">
-            <h3>Public Decks</h3>
-            <div id="pub-profile-decks-list" class="deck-cards-list"></div>
-          </div>
-
-          <div class="card">
-            <div class="profile-showcase-tabs">
-              <button type="button" id="btn-pub-tab-showcase" class="profile-tab-btn active">Showcase</button>
+            <div class="profile-showcase-tabs cols-3">
+              <button type="button" id="btn-pub-tab-decks" class="profile-tab-btn active">Decks</button>
+              <button type="button" id="btn-pub-tab-showcase" class="profile-tab-btn">Showcase</button>
               <button type="button" id="btn-pub-tab-wishlist" class="profile-tab-btn">Wishlist</button>
             </div>
-            <div id="pub-profile-cards-grid" class="profile-flex-grid"></div>
+            <div id="pub-profile-decks-list" class="deck-cards-list"></div>
+            <div id="pub-profile-cards-grid" class="profile-flex-grid hidden"></div>
           </div>
         </div>
 
@@ -598,7 +642,10 @@
         <div id="public-deck-view" class="hidden">
           <div class="detail-header">
             <button id="btn-back-from-pub-deck" type="button" class="btn back-btn">← Back</button>
-            <span id="pub-deck-count" class="muted"></span>
+            <div class="deck-detail-meta-right">
+              <span id="pub-deck-count" class="muted"></span>
+              <button id="btn-copy-pub-deck" type="button" class="deck-import-open-btn">+ Copy Deck</button>
+            </div>
           </div>
 
           <div id="pub-deck-hero" class="detail-hero">
@@ -652,10 +699,10 @@
             </div>
 
     
-            <!-- VIEW MODE: EXPANSIONS / ALL CARDS / BINDERS -->
+            <!-- VIEW MODE: ALL CARDS / EXPANSIONS / BINDERS -->
             <div class="col-mode-tabs">
-              <button type="button" id="btn-col-mode-sets" class="col-mode-btn active">Expansions</button>
-              <button type="button" id="btn-col-mode-all" class="col-mode-btn">All Cards</button>
+              <button type="button" id="btn-col-mode-all" class="col-mode-btn active">All Cards</button>
+              <button type="button" id="btn-col-mode-sets" class="col-mode-btn">Expansions</button>
               <button type="button" id="btn-col-mode-binders" class="col-mode-btn">Binders</button>
             </div>
             <!-- SEARCH -->
@@ -1027,7 +1074,7 @@
         </div>
       </div>
 
-      <!-- BOTTOM NAVIGATION (6 TABS WITH ICONS + LABELS) -->
+      <!-- BOTTOM NAVIGATION (6 TABS: DECKS, GROUPS, COLLECTION, SEARCH, SCAN, PROFILE) -->
       <nav class="bottom-nav">
         <button class="nav-btn active" data-tab="tab-decks">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1045,13 +1092,6 @@
           </svg>
           <span>Groups</span>
         </button>
-        <button class="nav-btn" data-tab="tab-search">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="7"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <span>Search</span>
-        </button>
         <button class="nav-btn" data-tab="tab-my-collection">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="3" width="7" height="7" rx="1"></rect>
@@ -1061,6 +1101,13 @@
           </svg>
           <span>Collection</span>
         </button>
+        <button class="nav-btn" data-tab="tab-search">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Search</span>
+        </button>
         <button class="nav-btn" data-tab="tab-collection">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M4 7V5a2 2 0 0 1 2-2h2"></path>
@@ -1069,7 +1116,7 @@
             <path d="M20 17v2a2 2 0 0 1-2 2h-2"></path>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
-          <span>Scanner</span>
+          <span>Scan</span>
         </button>
         <button class="nav-btn" data-tab="tab-profile">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1083,6 +1130,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>
+
