@@ -3621,3 +3621,26 @@ body.scanner-mode #app {
   font-size: 12px;
 }
 
+/* ---- SCAN QUEUE DESTINATION & BINDER SELECTOR ---- */
+.scan-queue-dest-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.scan-queue-dest-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scan-queue-binder-select {
+  border-color: rgba(56, 189, 248, 0.28) !important;
+  background: rgba(15, 23, 42, 0.85) !important;
+}
+
