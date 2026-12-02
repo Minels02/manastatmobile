@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ManaStat Companion</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=28" />
+  <link rel="stylesheet" href="style.css?v=29" />
 </head>
 <body>
   <div id="app">
@@ -975,13 +975,22 @@
                 <button id="btn-close-scan-queue" type="button" class="btn small">Close</button>
               </div>
               <p class="muted" style="margin:0 0 10px;font-size:12px;">
-                Review, set Foil, change expansion or quantity, then tap OK to add all to your Collection.
+                Choose where to save, adjust Foil, printing, Binder or quantity, then tap OK.
               </p>
+              <div class="scan-queue-dest-box">
+                <div class="scan-queue-dest-tabs">
+                  <button type="button" id="btn-scan-dest-col" class="col-mode-btn active">Collection</button>
+                  <button type="button" id="btn-scan-dest-deck" class="col-mode-btn">Deck</button>
+                </div>
+                <select id="scan-queue-deck-select" class="scan-queue-set-select hidden" aria-label="Select destination deck">
+                  <option value="">— Select deck —</option>
+                </select>
+              </div>
               <div id="scan-queue-list" class="scan-queue-list"></div>
               <p id="scan-queue-status" class="status"></p>
               <div class="proposal-actions" style="margin-top:12px;">
                 <button id="btn-clear-scan-queue" type="button" class="btn danger-btn">Clear</button>
-                <button id="btn-scan-queue-ok" type="button" class="btn success-btn">OK · Save All</button>
+                <button id="btn-scan-queue-ok" type="button" class="btn success-btn">OK · Save to Collection</button>
               </div>
             </div>
           </div>
@@ -1130,7 +1139,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>
 
