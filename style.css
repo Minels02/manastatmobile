@@ -3135,7 +3135,7 @@ body.scanner-mode #app {
 /* ---- COLLECTION DESKTOP PARITY (MODE TABS, SET COMPLETION, EDIT DETAIL) ---- */
 .col-mode-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   background: rgba(255, 255, 255, 0.04);
   padding: 4px;
@@ -3337,3 +3337,287 @@ body.scanner-mode #app {
   border-color: #3b82f6;
   color: #bfdbfe;
 }
+
+/* ---- SMOOTH TAB SWIPE & TRANSITIONS ---- */
+#main-view {
+  overflow-x: clip;
+  touch-action: pan-y;
+}
+
+.tab-panel.tab-anim-in-right {
+  animation: tabSlideInRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab-panel.tab-anim-in-left {
+  animation: tabSlideInLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tabSlideInRight {
+  from {
+    opacity: 0.35;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tabSlideInLeft {
+  from {
+    opacity: 0.35;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ---- DECKS OVERVIEW PANEL (DESKTOP PARITY) ---- */
+.decks-overview-panel {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 10px;
+  margin: 8px 0 6px;
+}
+
+.decks-overview-pie {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 88px;
+}
+
+.decks-overview-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  min-width: 0;
+}
+
+.decks-kpi-tile {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.decks-kpi-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.decks-kpi-val {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.decks-kpi-val.green {
+  color: #7ee787;
+}
+
+.decks-kpi-val.small-txt {
+  font-size: 11px;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+/* ---- DECK BANNER COLOR IDENTITY ---- */
+.deck-banner-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.deck-banner-title-row .deck-banner-title {
+  margin-bottom: 0;
+}
+
+.deck-banner-ci {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.deck-banner-ci .mana-svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- EDITABLE DECK TITLE & HEADER ACTIONS ---- */
+.editable-deck-title {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editable-deck-title::after {
+  content: "✎";
+  font-size: 0.78rem;
+  color: #93c5fd;
+  opacity: 0.75;
+}
+
+.deck-header-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- PUBLIC PROFILE 3 TABS ---- */
+.profile-showcase-tabs.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* ---- SESSION HISTORY CALENDAR (DESKTOP WEB PARITY) ---- */
+.deck-history-list.is-calendar {
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
+
+.ms-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.ms-cal-nav-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  border-radius: 7px;
+  width: 32px;
+  height: 30px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ms-cal-nav-btn:active {
+  background: #2e86de;
+  border-color: #2e86de;
+}
+
+.ms-cal-month-label {
+  font-weight: 700;
+  font-size: 0.94rem;
+  text-transform: capitalize;
+  color: #f8fafc;
+}
+
+.ms-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 5px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #8f9bb3;
+  text-transform: uppercase;
+}
+
+.ms-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.ms-cal-cell {
+  min-height: 46px;
+  border-radius: 8px;
+  border: 1px solid #262e3f;
+  background: #141923;
+  color: #dbe3f0;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.ms-cal-cell.empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+.ms-cal-cell.has-games {
+  background: #1b2232;
+  border-color: #34415c;
+}
+
+.ms-cal-cell.selected {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 1px #3b82f6 inset;
+  background: rgba(59, 130, 246, 0.18);
+}
+
+.ms-cal-day-num {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ms-cal-day-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 999px;
+  line-height: 1.2;
+}
+
+.ms-cal-day-badge.win {
+  background: rgba(46, 204, 113, 0.22);
+  color: #7ee787;
+}
+
+.ms-cal-day-badge.loss {
+  background: rgba(231, 76, 60, 0.22);
+  color: #ff8b80;
+}
+
+.ms-cal-day-detail {
+  margin-top: 10px;
+  background: #131822;
+  border: 1px solid #2b3344;
+  border-radius: 10px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ms-cal-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #262e3f;
+  font-size: 12px;
+}
+
