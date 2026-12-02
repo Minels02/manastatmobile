@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.7";
+const APP_UI_VERSION = "v4.8";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -31,7 +31,7 @@ function renderVersionBadge() {
     badge = document.createElement("div");
     badge.id = "manastat-version-badge";
     badge.style.cssText =
-      "position:fixed;bottom:66px;right:8px;z-index:40;pointer-events:none;" +
+      "position:fixed;bottom:calc(var(--nav-height, 62px) + env(safe-area-inset-bottom, 0px) + 6px);right:8px;z-index:40;pointer-events:none;" +
       "background:rgba(15,23,42,0.75);color:#94a3b8;border:1px solid rgba(148,163,184,0.22);" +
       "border-radius:6px;padding:2px 6px;font-size:10px;font-family:monospace;";
     document.body.appendChild(badge);
@@ -485,39 +485,91 @@ async function loadAvailableScannerSets() {
   }
 }
 
-// Bottom tab navigation
-document.querySelectorAll(".nav-btn").forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    const targetTab = btn.dataset.tab;
-    $(targetTab)?.classList.add("active");
+// Bottom tab navigation with smooth directional animation
+let currentNavIdx = 0;
+let tabAnimTimer = null;
 
-    if (targetTab === "tab-collection") {
-      document.body.classList.add("scanner-mode");
-      bindSetSelectorUi();
-      loadAvailableScannerSets();
-      if (typeof updateScanQueueBadge === "function") updateScanQueueBadge();
-      await ensureCameraAndWs();
-    } else {
-      document.body.classList.remove("scanner-mode");
-      stopScannerSession();
-      if (targetTab === "tab-my-collection" && typeof loadUserCollection === "function") {
-        await loadUserCollection();
-      } else if (targetTab === "tab-profile" && typeof loadProfile === "function") {
-        await loadProfile();
-      } else if (targetTab === "tab-search" && typeof initSearchTab === "function") {
-        await initSearchTab();
-      }
-    }
+async function switchToBottomTab(btn, explicitDir = 0) {
+  const navBtns = Array.from(document.querySelectorAll(".bottom-nav .nav-btn"));
+  const nextIdx = navBtns.indexOf(btn);
+  if (nextIdx === -1) return;
+
+  const prevIdx = currentNavIdx;
+  const dir = explicitDir !== 0 ? explicitDir : (nextIdx > prevIdx ? 1 : nextIdx < prevIdx ? -1 : 0);
+  currentNavIdx = nextIdx;
+
+  navBtns.forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab-panel").forEach((p) => {
+    p.classList.remove("active", "tab-anim-in-right", "tab-anim-in-left");
+    p.style.transform = "";
+    p.style.opacity = "";
+    p.style.transition = "";
   });
+
+  btn.classList.add("active");
+  const targetTab = btn.dataset.tab;
+  const targetPanel = $(targetTab);
+  if (targetPanel) {
+    targetPanel.classList.add("active");
+    if (dir !== 0 && targetTab !== "tab-collection") {
+      const animCls = dir > 0 ? "tab-anim-in-right" : "tab-anim-in-left";
+      targetPanel.classList.add(animCls);
+      clearTimeout(tabAnimTimer);
+      tabAnimTimer = setTimeout(() => {
+        targetPanel.classList.remove("tab-anim-in-right", "tab-anim-in-left");
+      }, 260);
+    }
+  }
+
+  if (targetTab === "tab-collection") {
+    document.body.classList.add("scanner-mode");
+    bindSetSelectorUi();
+    loadAvailableScannerSets();
+    if (typeof updateScanQueueBadge === "function") updateScanQueueBadge();
+    await ensureCameraAndWs();
+  } else {
+    document.body.classList.remove("scanner-mode");
+    stopScannerSession();
+    if (targetTab === "tab-my-collection" && typeof loadUserCollection === "function") {
+      await loadUserCollection();
+    } else if (targetTab === "tab-profile" && typeof loadProfile === "function") {
+      await loadProfile();
+    } else if (targetTab === "tab-search" && typeof initSearchTab === "function") {
+      await initSearchTab();
+    }
+  }
+}
+
+document.querySelectorAll(".nav-btn").forEach((btn) => {
+  btn.addEventListener("click", () => switchToBottomTab(btn, 0));
 });
 
-// Swipe left/right to switch bottom tabs
+// Fluid real-time drag-to-swipe left/right between bottom tabs
 let swipeStartX = 0;
 let swipeStartY = 0;
+let swipeStartTime = 0;
 let swipeAllowed = false;
+let swipeLock = null; // null | "h" | "v"
+let swipeDraggingPanel = null;
+let swipeLastDx = 0;
+
+function resetDraggedPanel(panel, animate = true) {
+  if (!panel) return;
+  if (animate) {
+    panel.style.transition = "transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease";
+    panel.style.transform = "translate3d(0, 0, 0)";
+    panel.style.opacity = "1";
+    setTimeout(() => {
+      panel.style.transition = "";
+      panel.style.transform = "";
+      panel.style.opacity = "";
+    }, 210);
+  } else {
+    panel.style.transition = "";
+    panel.style.transform = "";
+    panel.style.opacity = "";
+  }
+}
 
 document.addEventListener("touchstart", (e) => {
   if (!currentUser || e.touches.length !== 1) {
@@ -525,7 +577,6 @@ document.addEventListener("touchstart", (e) => {
     return;
   }
   const target = e.target;
-  // Do not hijack swipe inside modals, inputs, horizontal scrollers, or scanner
   const modalOpen = Array.from(document.querySelectorAll(".proposal-overlay")).some(
     (m) => !m.classList.contains("hidden")
   );
@@ -537,27 +588,86 @@ document.addEventListener("touchstart", (e) => {
     return;
   }
   swipeAllowed = true;
+  swipeLock = null;
+  swipeLastDx = 0;
   swipeStartX = e.touches[0].clientX;
   swipeStartY = e.touches[0].clientY;
+  swipeStartTime = Date.now();
+  const activePanel = document.querySelector(".tab-panel.active");
+  swipeDraggingPanel = activePanel && activePanel.id !== "tab-collection" ? activePanel : null;
 }, { passive: true });
 
-document.addEventListener("touchend", (e) => {
-  if (!swipeAllowed || !e.changedTouches.length) return;
-  swipeAllowed = false;
-  const dx = e.changedTouches[0].clientX - swipeStartX;
-  const dy = e.changedTouches[0].clientY - swipeStartY;
+document.addEventListener("touchmove", (e) => {
+  if (!swipeAllowed || !e.touches.length) return;
+  const dx = e.touches[0].clientX - swipeStartX;
+  const dy = e.touches[0].clientY - swipeStartY;
 
-  if (Math.abs(dx) < 65 || Math.abs(dy) > 50 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+  if (!swipeLock) {
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+      swipeLock = "h";
+    } else {
+      swipeLock = "v";
+      swipeAllowed = false;
+      return;
+    }
+  }
+
+  if (swipeLock === "h") {
+    swipeLastDx = dx;
+    if (swipeDraggingPanel) {
+      const navBtns = Array.from(document.querySelectorAll(".bottom-nav .nav-btn"));
+      const curIdx = navBtns.findIndex((b) => b.classList.contains("active"));
+      const atEdge = (curIdx === 0 && dx > 0) || (curIdx === navBtns.length - 1 && dx < 0);
+      const damp = atEdge ? 0.16 : 0.42;
+      const offset = Math.max(-120, Math.min(120, dx * damp));
+      const opacity = atEdge ? 1 : Math.max(0.7, 1 - Math.abs(offset) / 360);
+      swipeDraggingPanel.style.transition = "none";
+      swipeDraggingPanel.style.transform = `translate3d(${offset.toFixed(1)}px, 0, 0)`;
+      swipeDraggingPanel.style.opacity = opacity.toFixed(2);
+    }
+  }
+}, { passive: true });
+
+function handleSwipeEnd(e) {
+  if (!swipeAllowed) {
+    swipeLock = null;
+    swipeDraggingPanel = null;
+    return;
+  }
+  swipeAllowed = false;
+  const wasHorizontal = swipeLock === "h";
+  swipeLock = null;
+
+  const touch = e.changedTouches && e.changedTouches[0];
+  const dx = touch ? touch.clientX - swipeStartX : swipeLastDx;
+  const elapsed = Math.max(1, Date.now() - swipeStartTime);
+  const velocity = Math.abs(dx) / elapsed;
+  const panel = swipeDraggingPanel;
+  swipeDraggingPanel = null;
+
+  if (!wasHorizontal) {
+    resetDraggedPanel(panel, false);
+    return;
+  }
 
   const navBtns = Array.from(document.querySelectorAll(".bottom-nav .nav-btn"));
   const curIdx = navBtns.findIndex((b) => b.classList.contains("active"));
-  if (curIdx === -1) return;
+  const triggered = Math.abs(dx) >= 52 || (Math.abs(dx) >= 28 && velocity > 0.35);
 
-  const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
-  if (nextIdx >= 0 && nextIdx < navBtns.length) {
-    navBtns[nextIdx].click();
+  if (triggered && curIdx !== -1) {
+    const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
+    if (nextIdx >= 0 && nextIdx < navBtns.length) {
+      resetDraggedPanel(panel, false);
+      switchToBottomTab(navBtns[nextIdx], dx < 0 ? 1 : -1);
+      return;
+    }
   }
-}, { passive: true });
+  resetDraggedPanel(panel, true);
+}
+
+document.addEventListener("touchend", handleSwipeEnd, { passive: true });
+document.addEventListener("touchcancel", handleSwipeEnd, { passive: true });
 // Login, Sign Up & Password Reset (OTP)
 async function handleLogin() {
   const email = ($("email")?.value || "").trim().toLowerCase();
@@ -1091,6 +1201,96 @@ $("btn-create-new-deck")?.addEventListener("click", async () => {
 });
 
 // ---- DECKS PAGE ----
+let decksStatsMap = new Map(); // deck_id -> { m, w }
+
+function getDeckBannerColorIdentity(deck) {
+  const cards = Array.isArray(deck?.cards_json) ? deck.cards_json : [];
+  if (!cards.length) return [];
+  const cmdCi = extractCommanderColorIdentity(cards);
+  if (cmdCi.length > 0) return cmdCi;
+
+  const order = ["W", "U", "B", "R", "G"];
+  const found = new Set();
+  for (const c of cards) {
+    for (const col of resolveCardColorIdentity(c)) {
+      if (order.includes(col)) found.add(col);
+    }
+  }
+  const ordered = order.filter((c) => found.has(c));
+  return ordered.length ? ordered : ["C"];
+}
+
+function renderDeckBannerCiHtml(deck) {
+  const ci = getDeckBannerColorIdentity(deck);
+  if (!ci.length) return "";
+  return `<span class="deck-banner-ci">${ci
+    .map((sym) => `<img class="mana-svg" src="${manaSymbolToSvgUrl(sym)}" alt="${sym}" loading="lazy" />`)
+    .join("")}</span>`;
+}
+
+function renderDecksOverview(visibleDecks) {
+  const panel = $("decks-overview-panel");
+  const pieEl = $("decks-overview-pie");
+  if (!panel || !pieEl) return;
+
+  if (!visibleDecks.length) {
+    panel.classList.add("hidden");
+    return;
+  }
+  panel.classList.remove("hidden");
+
+  let totalM = 0;
+  let totalW = 0;
+  let topDeck = null;
+  let topWr = -1;
+  let topM = 0;
+
+  for (const d of visibleDecks) {
+    const st = decksStatsMap.get(String(d.id)) || { m: 0, w: 0 };
+    totalM += st.m;
+    totalW += st.w;
+    if (st.m > 0) {
+      const wr = (st.w / st.m) * 100;
+      if (wr > topWr || (wr === topWr && st.m > topM)) {
+        topWr = wr;
+        topM = st.m;
+        topDeck = d;
+      }
+    }
+  }
+
+  if ($("decks-kpi-count")) $("decks-kpi-count").textContent = String(visibleDecks.length);
+  if ($("decks-kpi-matches")) $("decks-kpi-matches").textContent = String(totalM);
+  if ($("decks-kpi-wins")) $("decks-kpi-wins").textContent = `${totalW}W - ${Math.max(0, totalM - totalW)}L`;
+  if ($("decks-kpi-top")) {
+    $("decks-kpi-top").textContent = topDeck ? `${topDeck.name} (${Math.round(topWr)}%)` : "—";
+  }
+
+  const r = 34;
+  const circ = 2 * Math.PI * r;
+  if (!totalM) {
+    pieEl.innerHTML = `
+      <svg width="86" height="86" viewBox="0 0 86 86">
+        <circle cx="43" cy="43" r="${r}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="10"></circle>
+        <text x="43" y="47" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="700">—</text>
+      </svg>
+    `;
+    return;
+  }
+
+  const winPct = (totalW / totalM) * 100;
+  const winDash = (winPct / 100) * circ;
+  pieEl.innerHTML = `
+    <svg width="86" height="86" viewBox="0 0 86 86">
+      <circle cx="43" cy="43" r="${r}" fill="none" stroke="#ef4444" stroke-width="10"></circle>
+      <circle cx="43" cy="43" r="${r}" fill="none" stroke="#22c55e" stroke-width="10"
+        stroke-dasharray="${winDash.toFixed(1)} ${circ.toFixed(1)}"
+        transform="rotate(-90 43 43)"></circle>
+      <text x="43" y="47" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="800">${Math.round(winPct)}%</text>
+    </svg>
+  `;
+}
+
 async function loadDecks() {
   setStatus($("deck-list-status"), "Loading decks...");
   const { data, error } = await sb
@@ -1110,6 +1310,22 @@ async function loadDecks() {
     if (ka[1] !== kb[1]) return ka[1] - kb[1];
     return ka[2].localeCompare(kb[2], "en");
   });
+
+  decksStatsMap = new Map();
+  const deckIds = myDecks.map((d) => d.id).filter(Boolean);
+  if (deckIds.length) {
+    const { data: histRows } = await sb
+      .from("deck_history")
+      .select("deck_id, match, win")
+      .in("deck_id", deckIds);
+    for (const r of histRows || []) {
+      const key = String(r.deck_id);
+      const prev = decksStatsMap.get(key) || { m: 0, w: 0 };
+      const m = Math.max(0, Number(r.match || 0));
+      const w = Math.max(0, Math.min(Number(r.win || 0), m));
+      decksStatsMap.set(key, { m: prev.m + m, w: prev.w + w });
+    }
+  }
 
   setStatus($("deck-list-status"), "");
   renderDecksList();
@@ -1183,6 +1399,7 @@ function renderDecksList() {
   renderDecksFormatFilter();
   const container = $("decks-list-container");
   if (!myDecks.length) {
+    renderDecksOverview([]);
     container.innerHTML = `<p class="muted">No decks found on your account. Tap + at the bottom left to create one.</p>`;
     return;
   }
@@ -1191,6 +1408,8 @@ function renderDecksList() {
     decksFormatFilter === "ALL"
       ? myDecks
       : myDecks.filter((d) => getDeckFormatLabel(d) === decksFormatFilter);
+
+  renderDecksOverview(visible);
 
   if (!visible.length) {
     container.innerHTML = `<p class="muted">No decks in this format.</p>`;
@@ -1228,12 +1447,20 @@ function renderDecksList() {
           const bg = extractDeckImageUrl(d) || d._resolvedArtUrl || "";
           const bgStyle = bg ? `style="background-image: url('${escapeHtml(bg)}');"` : "";
           const fmtText = getDeckFormatLabel(d);
+          const ciHtml = renderDeckBannerCiHtml(d);
+          const st = decksStatsMap.get(String(d.id));
+          const statsTxt = st && st.m > 0
+            ? ` · ${st.w}W/${st.m}M (${Math.round((st.w / st.m) * 100)}%)`
+            : "";
           return `
             <button type="button" class="deck-banner-card" data-deck-card-id="${escapeHtml(d.id)}" ${bgStyle} onclick="openDeckDetail('${escapeHtml(d.id)}')">
               <div class="deck-banner-content">
-                <div>
-                  <div class="deck-banner-title">${escapeHtml(d.name || "Untitled")}</div>
-                  <div class="deck-banner-sub">${escapeHtml(fmtText)}</div>
+                <div style="min-width:0;">
+                  <div class="deck-banner-title-row">
+                    <div class="deck-banner-title">${escapeHtml(d.name || "Untitled")}</div>
+                    ${ciHtml}
+                  </div>
+                  <div class="deck-banner-sub">${escapeHtml(fmtText)}${escapeHtml(statsTxt)}</div>
                 </div>
                 <div class="deck-banner-arrow">›</div>
               </div>
@@ -1343,6 +1570,29 @@ window.openDeckDetail = async function (deckId) {
   ]);
 };
 
+$("deck-detail-title")?.addEventListener("click", async () => {
+  if (!selectedDeckId) return;
+  const deck = myDecks.find((d) => String(d.id) === String(selectedDeckId));
+  if (!deck) return;
+  const nextName = prompt("Rename deck:", deck.name || "");
+  if (nextName === null) return;
+  const clean = nextName.trim();
+  if (!clean || clean === deck.name) return;
+
+  const { error } = await sb
+    .from("decks")
+    .update({ name: clean })
+    .eq("id", selectedDeckId)
+    .eq("owner_id", currentUser.id);
+  if (error) {
+    alert(`Failed to rename deck: ${error.message}`);
+    return;
+  }
+  deck.name = clean;
+  $("deck-detail-title").textContent = clean;
+  renderDecksList();
+});
+
 $("btn-back-to-decks")?.addEventListener("click", () => {
   selectedDeckId = null;
   currentDeckChangelog = [];
@@ -1351,6 +1601,7 @@ $("btn-back-to-decks")?.addEventListener("click", () => {
   $("deck-search-dropdown")?.classList.add("hidden");
   $("deck-detail-view").classList.add("hidden");
   $("decks-list-view").classList.remove("hidden");
+  renderDecksList();
 });
 
 $("btn-delete-deck")?.addEventListener("click", async () => {
@@ -1394,6 +1645,16 @@ async function loadDeckHistory(deckId) {
   }
 
   currentDeckHistory = data || [];
+  let sumM = 0;
+  let sumW = 0;
+  for (const r of currentDeckHistory) {
+    const m = Math.max(0, Number(r.match || 0));
+    const w = Math.max(0, Math.min(Number(r.win || 0), m));
+    sumM += m;
+    sumW += w;
+  }
+  decksStatsMap.set(String(deckId), { m: sumM, w: sumW });
+  initDeckCalendarFromHistory();
   renderDeckStats();
   renderDeckHistoryList();
 }
@@ -1636,31 +1897,133 @@ function renderWinrateTrendSvg(autoScrollToEnd = false) {
   }
 }
 
+let deckCalYear = new Date().getFullYear();
+let deckCalMonth = new Date().getMonth(); // 0..11
+let deckCalSelectedDay = new Date().toISOString().slice(0, 10);
+
+function initDeckCalendarFromHistory() {
+  if (currentDeckHistory.length > 0) {
+    const last = currentDeckHistory[currentDeckHistory.length - 1];
+    const ymd = String(last.played_on || "").slice(0, 10);
+    const parts = ymd.split("-").map((n) => parseInt(n, 10));
+    if (parts.length === 3 && !parts.some(Number.isNaN)) {
+      deckCalYear = parts[0];
+      deckCalMonth = parts[1] - 1;
+      deckCalSelectedDay = ymd;
+      return;
+    }
+  }
+  const now = new Date();
+  deckCalYear = now.getFullYear();
+  deckCalMonth = now.getMonth();
+  deckCalSelectedDay = now.toISOString().slice(0, 10);
+}
+
+window.shiftDeckCalMonth = function (delta) {
+  deckCalMonth += delta;
+  if (deckCalMonth < 0) {
+    deckCalMonth = 11;
+    deckCalYear -= 1;
+  } else if (deckCalMonth > 11) {
+    deckCalMonth = 0;
+    deckCalYear += 1;
+  }
+  renderDeckHistoryList();
+};
+
+window.selectDeckCalDay = function (ymd) {
+  deckCalSelectedDay = ymd;
+  if ($("deck-date")) $("deck-date").value = ymd;
+  renderDeckHistoryList();
+};
+
 function renderDeckHistoryList() {
   const container = $("deck-history-list");
-  if (!currentDeckHistory.length) {
-    container.innerHTML = `<p class="muted">No sessions logged for this deck yet.</p>`;
-    return;
+  if (!container) return;
+  container.classList.add("is-calendar");
+
+  const byDay = new Map();
+  for (const r of currentDeckHistory) {
+    const day = String(r.played_on || "").slice(0, 10);
+    if (!day) continue;
+    if (!byDay.has(day)) byDay.set(day, { entries: [], m: 0, w: 0 });
+    const rec = byDay.get(day);
+    const m = Math.max(0, Number(r.match || 0));
+    const w = Math.max(0, Math.min(Number(r.win || 0), m));
+    rec.entries.push(r);
+    rec.m += m;
+    rec.w += w;
   }
 
-  const reversed = currentDeckHistory.slice().reverse();
-  container.innerHTML = reversed
-    .map((r) => {
-      const m = Math.max(0, Number(r.match || 0));
-      const w = Math.max(0, Math.min(Number(r.win || 0), m));
-      const wr = m > 0 ? Math.round((w / m) * 100) : 0;
-      const dateStr = formatFullDate(String(r.played_on || "").slice(0, 10));
-      return `
-        <div class="history-row">
-          <div>
+  const monthDate = new Date(deckCalYear, deckCalMonth, 1);
+  const monthLabel = monthDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const daysInMonth = new Date(deckCalYear, deckCalMonth + 1, 0).getDate();
+  const firstDow = (monthDate.getDay() + 6) % 7; // Monday = 0
+
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const cells = [];
+  for (let i = 0; i < firstDow; i++) {
+    cells.push(`<div class="ms-cal-cell empty"></div>`);
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ymd = `${deckCalYear}-${pad2(deckCalMonth + 1)}-${pad2(d)}`;
+    const rec = byDay.get(ymd);
+    const hasGames = Boolean(rec && rec.m > 0);
+    const isSel = deckCalSelectedDay === ymd;
+    let badgeHtml = "";
+    if (hasGames) {
+      const wr = (rec.w / rec.m) * 100;
+      const cls = wr >= 50 ? "win" : "loss";
+      badgeHtml = `<span class="ms-cal-day-badge ${cls}">${rec.w}/${rec.m}</span>`;
+    }
+    cells.push(`
+      <button type="button" class="ms-cal-cell ${hasGames ? "has-games" : ""} ${isSel ? "selected" : ""}" onclick="selectDeckCalDay('${ymd}')">
+        <span class="ms-cal-day-num">${d}</span>
+        ${badgeHtml}
+      </button>
+    `);
+  }
+
+  const selRec = byDay.get(deckCalSelectedDay);
+  const selDateLabel = formatFullDate(deckCalSelectedDay);
+  let detailBody = `<p class="muted" style="margin:0;font-size:12px;">No matches logged on this day.</p>`;
+  let detailSummary = "";
+  if (selRec && selRec.entries.length > 0) {
+    const dayWr = selRec.m > 0 ? Math.round((selRec.w / selRec.m) * 100) : 0;
+    detailSummary = `<strong style="color:#38bdf8;">${selRec.w}W / ${selRec.m}M (${dayWr}%)</strong>`;
+    detailBody = selRec.entries
+      .map((r) => {
+        const m = Math.max(0, Number(r.match || 0));
+        const w = Math.max(0, Math.min(Number(r.win || 0), m));
+        const wr = m > 0 ? Math.round((w / m) * 100) : 0;
+        return `
+          <div class="history-row">
             <div class="history-score">${w}W / ${m}M (${wr}%)</div>
-            <div class="history-date">${escapeHtml(dateStr)}</div>
+            <button type="button" class="history-del-btn" onclick="deleteDeckHistoryEntry('${escapeHtml(r.id)}')">Delete</button>
           </div>
-          <button type="button" class="history-del-btn" onclick="deleteDeckHistoryEntry('${escapeHtml(r.id)}')">Delete</button>
-        </div>
-      `;
-    })
-    .join("");
+        `;
+      })
+      .join("");
+  }
+
+  container.innerHTML = `
+    <div class="ms-cal-header">
+      <button type="button" class="ms-cal-nav-btn" onclick="shiftDeckCalMonth(-1)">‹</button>
+      <span class="ms-cal-month-label">${escapeHtml(monthLabel)}</span>
+      <button type="button" class="ms-cal-nav-btn" onclick="shiftDeckCalMonth(1)">›</button>
+    </div>
+    <div class="ms-cal-weekdays">
+      <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+    </div>
+    <div class="ms-cal-grid">${cells.join("")}</div>
+    <div class="ms-cal-day-detail">
+      <div class="ms-cal-detail-head">
+        <strong>${escapeHtml(selDateLabel)}</strong>
+        <span>${detailSummary}</span>
+      </div>
+      ${detailBody}
+    </div>
+  `;
 }
 
 window.deleteDeckHistoryEntry = async function (entryId) {
@@ -2212,10 +2575,7 @@ function renderDeckCardsList(cards) {
       const list = sortDeckCardsSlice(sec.list);
       const catCount = list.reduce((s, c) => s + Math.max(1, Number(c.quantity || 1)), 0);
       const isCmdSec = sec.title === "Commander";
-      const addPartnerBtn =
-        isCmdSec && isCmdDeck && commandersList.length === 1
-          ? `<button type="button" class="deck-cat-mini-btn" onclick="openChangeCommanderModal(2)">+ Partner</button>`
-          : "";
+      const addPartnerBtn = "";
 
       let rows = "";
       if (isCmdSec && !list.length) {
@@ -3368,6 +3728,93 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
   } finally {
     if (btnRun) btnRun.disabled = false;
   }
+});
+
+// ---- EXPORT DECKLIST ----
+function buildExportDecklistText(includeSet = false) {
+  const commanders = currentDeckCards
+    .filter((c) => c && c.is_commander)
+    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "en"));
+  const mainCards = currentDeckCards
+    .filter((c) => c && !c.is_commander)
+    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "en"));
+
+  const formatLine = (c) => {
+    const qty = Math.max(1, Number(c.quantity || 1));
+    let line = `${qty} ${c.name || ""}`;
+    if (includeSet && (c.set_code || c.set)) {
+      const sc = String(c.set_code || c.set || "").toUpperCase();
+      line += ` (${sc})${c.collector_number ? ` ${c.collector_number}` : ""}`;
+    }
+    return line;
+  };
+
+  const parts = [];
+  if (commanders.length) {
+    parts.push("Commander");
+    commanders.forEach((c) => parts.push(formatLine(c)));
+    parts.push("");
+    parts.push("Deck");
+  }
+  mainCards.forEach((c) => parts.push(formatLine(c)));
+  return parts.join("\n").trim();
+}
+
+function refreshExportDeckTextarea() {
+  const includeSet = Boolean($("export-include-set-chk")?.checked);
+  if ($("export-deck-textarea")) {
+    $("export-deck-textarea").value = buildExportDecklistText(includeSet);
+  }
+}
+
+$("btn-open-export-deck")?.addEventListener("click", () => {
+  if (!selectedDeckId) return;
+  if ($("export-include-set-chk")) $("export-include-set-chk").checked = false;
+  setStatus($("export-deck-status"), "");
+  refreshExportDeckTextarea();
+  $("export-deck-modal")?.classList.remove("hidden");
+});
+
+$("export-include-set-chk")?.addEventListener("change", refreshExportDeckTextarea);
+
+$("btn-close-export-deck")?.addEventListener("click", () => {
+  $("export-deck-modal")?.classList.add("hidden");
+});
+
+$("btn-copy-export-deck")?.addEventListener("click", async () => {
+  const txt = $("export-deck-textarea")?.value || "";
+  if (!txt) {
+    setStatus($("export-deck-status"), "Deck list is empty.", "err");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(txt);
+    setStatus($("export-deck-status"), "Copied to clipboard!", "ok");
+  } catch {
+    $("export-deck-textarea")?.select();
+    document.execCommand("copy");
+    setStatus($("export-deck-status"), "Copied to clipboard!", "ok");
+  }
+});
+
+$("btn-download-export-deck")?.addEventListener("click", () => {
+  const txt = $("export-deck-textarea")?.value || "";
+  if (!txt) {
+    setStatus($("export-deck-status"), "Deck list is empty.", "err");
+    return;
+  }
+  const deck = myDecks.find((d) => String(d.id) === String(selectedDeckId));
+  const safeName = String(deck?.name || "decklist").replace(/[^a-z0-9-_]+/gi, "_");
+  const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${safeName}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  setStatus($("export-deck-status"), "Downloaded .txt file!", "ok");
 });
 
 // ---- GROUPS PAGE (DESKTOP PARITY) ----
@@ -4777,11 +5224,15 @@ async function runGlobalSearch() {
       const bgStyle = bg ? `style="background-image: url('${escapeHtml(bg)}');"` : "";
       const fmtText = getDeckFormatLabel(d);
       const ownerName = ownerMap[d.owner_id] || "Player";
+      const ciHtml = renderDeckBannerCiHtml(d);
       return `
         <button type="button" class="deck-banner-card" data-pub-deck-id="${escapeHtml(d.id)}" ${bgStyle} onclick="openPublicDeck('${escapeHtml(d.id)}', 'search', '${escapeHtml(ownerName)}')">
           <div class="deck-banner-content">
-            <div>
-              <div class="deck-banner-title">${escapeHtml(d.name || "Untitled")}</div>
+            <div style="min-width:0;">
+              <div class="deck-banner-title-row">
+                <div class="deck-banner-title">${escapeHtml(d.name || "Untitled")}</div>
+                ${ciHtml}
+              </div>
               <div class="deck-banner-sub">${escapeHtml(fmtText)} · by ${escapeHtml(ownerName)}</div>
             </div>
             <div class="deck-banner-arrow">›</div>
@@ -4977,11 +5428,15 @@ window.openPublicProfile = async function (targetUid) {
       .map((d) => {
         const bg = extractDeckImageUrl(d) || d._resolvedArtUrl || "";
         const bgStyle = bg ? `style="background-image: url('${escapeHtml(bg)}');"` : "";
+        const ciHtml = renderDeckBannerCiHtml(d);
         return `
           <button type="button" class="deck-banner-card" data-pub-deck-id="${escapeHtml(d.id)}" ${bgStyle} onclick="openPublicDeck('${escapeHtml(d.id)}', 'profile', '${escapeHtml(nick)}')">
             <div class="deck-banner-content">
-              <div>
-                <div class="deck-banner-title">${escapeHtml(d.name || "Untitled")}</div>
+              <div style="min-width:0;">
+                <div class="deck-banner-title-row">
+                  <div class="deck-banner-title">${escapeHtml(d.name || "Untitled")}</div>
+                  ${ciHtml}
+                </div>
                 <div class="deck-banner-sub">${escapeHtml(getDeckFormatLabel(d))}</div>
               </div>
               <div class="deck-banner-arrow">›</div>
@@ -5012,11 +5467,20 @@ window.openPublicProfile = async function (targetUid) {
     ? profile.favorite_cards.filter((c) => c && (c.name || c.image_url || c.card_image_url))
     : [];
   publicProfileWishlist = wishlistCards;
-  publicProfileCardsTab = "showcase";
-  $("btn-pub-tab-showcase")?.classList.add("active");
-  $("btn-pub-tab-wishlist")?.classList.remove("active");
-  renderPublicProfileCardsGrid();
+  setPublicProfileTab("decks");
 };
+
+function setPublicProfileTab(tab) {
+  publicProfileCardsTab = tab;
+  $("btn-pub-tab-decks")?.classList.toggle("active", tab === "decks");
+  $("btn-pub-tab-showcase")?.classList.toggle("active", tab === "showcase");
+  $("btn-pub-tab-wishlist")?.classList.toggle("active", tab === "wishlist");
+  $("pub-profile-decks-list")?.classList.toggle("hidden", tab !== "decks");
+  $("pub-profile-cards-grid")?.classList.toggle("hidden", tab === "decks");
+  if (tab !== "decks") {
+    renderPublicProfileCardsGrid();
+  }
+}
 
 function renderPublicProfileCardsGrid() {
   const grid = $("pub-profile-cards-grid");
@@ -5027,24 +5491,18 @@ function renderPublicProfileCardsGrid() {
   }
 }
 
-$("btn-pub-tab-showcase")?.addEventListener("click", () => {
-  publicProfileCardsTab = "showcase";
-  $("btn-pub-tab-showcase").classList.add("active");
-  $("btn-pub-tab-wishlist").classList.remove("active");
-  renderPublicProfileCardsGrid();
-});
-
-$("btn-pub-tab-wishlist")?.addEventListener("click", () => {
-  publicProfileCardsTab = "wishlist";
-  $("btn-pub-tab-wishlist").classList.add("active");
-  $("btn-pub-tab-showcase").classList.remove("active");
-  renderPublicProfileCardsGrid();
-});
+$("btn-pub-tab-decks")?.addEventListener("click", () => setPublicProfileTab("decks"));
+$("btn-pub-tab-showcase")?.addEventListener("click", () => setPublicProfileTab("showcase"));
+$("btn-pub-tab-wishlist")?.addEventListener("click", () => setPublicProfileTab("wishlist"));
 
 $("btn-back-to-search")?.addEventListener("click", () => {
   $("public-profile-view")?.classList.add("hidden");
   $("search-main-view")?.classList.remove("hidden");
 });
+
+let currentPublicDeck = null;
+let currentPublicDeckCards = [];
+let currentPublicDeckOwnerName = "";
 
 window.openPublicDeck = async function (deckId, returnTo = "search", ownerName = "") {
   publicDeckReturnTarget = returnTo;
@@ -5054,7 +5512,14 @@ window.openPublicDeck = async function (deckId, returnTo = "search", ownerName =
     deck = data;
   }
   if (!deck) return;
-  saveRecentDeck(deck, ownerName);
+  if (!ownerName && deck.owner_id) {
+    const { data: op } = await sb.from("profiles").select("nickname").eq("id", deck.owner_id).maybeSingle();
+    ownerName = (op?.nickname || "").trim();
+  }
+  currentPublicDeck = deck;
+  currentPublicDeckCards = [];
+  currentPublicDeckOwnerName = ownerName || "Player";
+  saveRecentDeck(deck, currentPublicDeckOwnerName);
 
   $("search-main-view")?.classList.add("hidden");
   $("public-profile-view")?.classList.add("hidden");
@@ -5076,6 +5541,7 @@ window.openPublicDeck = async function (deckId, returnTo = "search", ownerName =
     .eq("deck_id", deck.id);
 
   const cards = mergeDeckCardsWithJson(dbRows || [], deck.cards_json);
+  currentPublicDeckCards = cards;
   const total = cards.reduce((s, c) => s + Math.max(1, Number(c.quantity || 1)), 0);
   $("pub-deck-count").textContent = total > 0 ? `${total} cards` : "";
 
@@ -5136,6 +5602,106 @@ window.openPublicDeck = async function (deckId, returnTo = "search", ownerName =
     .join("");
 };
 
+$("btn-copy-pub-deck")?.addEventListener("click", async () => {
+  if (!currentPublicDeck || !currentUser) return;
+  const btn = $("btn-copy-pub-deck");
+  if (btn) btn.disabled = true;
+
+  try {
+    const baseName = String(currentPublicDeck.name || "Untitled").trim();
+    const creator = String(currentPublicDeckOwnerName || "").trim();
+    const newName = creator ? `${baseName} (by ${creator})` : `${baseName} (Copy)`;
+    const fmt = getDeckFormatLabel(currentPublicDeck);
+    const bgUrl = extractDeckImageUrl(currentPublicDeck) || currentPublicDeck._resolvedArtUrl || "";
+
+    const cardsJsonPayload = currentPublicDeckCards.map((c) => {
+      const setLower = String(c.set || c.set_code || "").trim().toLowerCase();
+      return {
+        scryfall_id: c.scryfall_id || "",
+        name: c.name || "",
+        type_line: c.type_line || "",
+        oracle_text: c.oracle_text || "",
+        mana_cost: c.mana_cost || "",
+        image_url: c.image_url || "",
+        card_image_url: c.card_image_url || toNormalCardUrl(c.image_url || ""),
+        color_identity: resolveCardColorIdentity(c),
+        set: setLower,
+        set_code: setLower.toUpperCase(),
+        set_name: c.set_name || "",
+        collector_number: c.collector_number || "",
+        foil: Boolean(c.foil),
+        price_eur: c.price_eur ?? null,
+        quantity: Math.max(1, Number(c.quantity || 1)),
+        is_commander: Boolean(c.is_commander),
+        is_proxy: false,
+        tags: Array.isArray(c.tags) ? c.tags : [],
+      };
+    });
+
+    setStatus($("pub-deck-status"), `Copying "${baseName}" to your decks...`);
+
+    const insertPayload = {
+      owner_id: currentUser.id,
+      name: newName,
+      type: fmt,
+      format: fmt,
+      cards_json: cardsJsonPayload,
+      is_public: false,
+    };
+    if (bgUrl) insertPayload.bg_image_url = bgUrl;
+
+    let { data: created, error: cErr } = await sb
+      .from("decks")
+      .insert(insertPayload)
+      .select("*")
+      .single();
+
+    if (cErr) {
+      const fb = await sb
+        .from("decks")
+        .insert({
+          owner_id: currentUser.id,
+          name: newName,
+          type: fmt,
+          cards_json: cardsJsonPayload,
+        })
+        .select("*")
+        .single();
+      created = fb.data;
+      cErr = fb.error;
+    }
+
+    if (cErr || !created) {
+      setStatus($("pub-deck-status"), cErr?.message || "Failed to copy deck.", "err");
+      return;
+    }
+
+    if (cardsJsonPayload.length > 0) {
+      for (let i = 0; i < cardsJsonPayload.length; i += 100) {
+        const chunk = cardsJsonPayload.slice(i, i + 100).map((c) => ({
+          deck_id: created.id,
+          scryfall_id: c.scryfall_id,
+          name: c.name,
+          type_line: c.type_line,
+          oracle_text: c.oracle_text,
+          mana_cost: c.mana_cost,
+          image_url: c.card_image_url || c.image_url,
+          quantity: c.quantity,
+          is_commander: c.is_commander,
+        }));
+        await sb.from("deck_cards").insert(chunk);
+      }
+    }
+
+    await loadDecks();
+    setStatus($("pub-deck-status"), `Copied as "${newName}" in My Decks!`, "ok");
+  } catch (err) {
+    setStatus($("pub-deck-status"), `Copy error: ${err.message || err}`, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 $("btn-back-from-pub-deck")?.addEventListener("click", () => {
   $("public-deck-view")?.classList.add("hidden");
   if (publicDeckReturnTarget === "profile") {
@@ -5149,7 +5715,7 @@ $("btn-back-from-pub-deck")?.addEventListener("click", () => {
 let myCollectionItems = [];
 let myBinders = [];
 let binderItemsMap = new Map(); // binder_id -> Set(collection_item_id)
-let colViewTab = "sets"; // "sets" | "all" | "binders"
+let colViewTab = "all"; // "all" | "sets" | "binders"
 let colActiveSetCode = null;
 let colActiveBinderId = null;
 let colCompletionMode = false;
@@ -5582,7 +6148,6 @@ function renderCollectionList() {
         return `
           <div class="col-set-card" onclick="openCollectionBinder('${escapeHtml(b.id)}')">
             <div class="col-set-card-left">
-              <span class="col-set-code">📁</span>
               <span class="col-set-card-name">${escapeHtml(b.name || "Binder")}</span>
             </div>
             <span class="col-set-card-meta">${copies} · € ${val.toFixed(2)}</span>
@@ -7553,3 +8118,4 @@ $("btnToggleScanner")?.addEventListener("click", async () => {
     onAuthenticated();
   }
 })();
+
