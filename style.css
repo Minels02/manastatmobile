@@ -3644,3 +3644,116 @@ body.scanner-mode #app {
   background: rgba(15, 23, 42, 0.85) !important;
 }
 
+/* ===== CARD SEARCH FILTERS & GRID ===== */
+.search-card-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  background: #181c26;
+  border: 1px solid #2b3245;
+  border-radius: 12px;
+}
+
+.scf-row {
+  display: flex;
+  gap: 8px;
+}
+
+.scf-row > select,
+.scf-row > input,
+.scf-cmc-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.scf-cmc-wrap {
+  display: flex;
+  gap: 4px;
+}
+
+.scf-cmc-wrap select {
+  width: 72px;
+  flex: 0 0 72px;
+}
+
+.scf-cmc-wrap input {
+  flex: 1;
+  min-width: 0;
+}
+
+.scf-colors {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.scf-color-btn {
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid #343c52;
+  background: #12151d;
+  color: #cbd3e6;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.scf-color-btn.active[data-color="w"] { background: #f3e8c8; color: #1b1b1b; border-color: #fff3d1; }
+.scf-color-btn.active[data-color="u"] { background: #2d7dd2; color: #ffffff; border-color: #6ab0ff; }
+.scf-color-btn.active[data-color="b"] { background: #4a3f55; color: #ffffff; border-color: #9b87b3; }
+.scf-color-btn.active[data-color="r"] { background: #d64541; color: #ffffff; border-color: #ff7b77; }
+.scf-color-btn.active[data-color="g"] { background: #2e8b57; color: #ffffff; border-color: #63c78f; }
+.scf-color-btn.active[data-color="c"] { background: #7f8c8d; color: #ffffff; border-color: #bdc3c7; }
+
+.scf-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.scf-actions .btn {
+  flex: 1;
+}
+
+.search-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.scf-card-tile {
+  background: #181c26;
+  border: 1px solid #2b3245;
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.scf-card-tile img {
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+  border-radius: 7px;
+  background: #11141c;
+}
+
+.scf-card-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #eef1f7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scf-card-meta {
+  font-size: 0.72rem;
+  color: #9aa5be;
+  display: flex;
+  justify-content: space-between;
+}
