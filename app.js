@@ -4900,43 +4900,231 @@ function renderCardGridInto(el, cards, emptyMsg) {
     .join("");
 }
 
-window.openWishlistCardDetail = async function (idx) {
-  const card = activeWishlistCardList[idx];
-  if (!card) return;
+let activeSearchedScryfallCard = null;
+let activeSearchedFaceIdx = 0;
 
-  const isFoil = Boolean(card.foil);
-  const initialImg = card.card_image_url || toNormalCardUrl(card.image_url || "");
+function renderSearchedCardFace() {
+  const sc = activeSearchedScryfallCard;
+  if (!sc) return;
+  const faces = Array.isArray(sc.card_faces) && sc.card_faces.length > 1 ? sc.card_faces : null;
+  const face = faces ? faces[activeSearchedFaceIdx % faces.length] : sc;
 
-  // Extract set code from set_code, set, or "(CODE)" inside set_name
-  let setCode = String(card.set_code || card.set || "").trim().toLowerCase();
-  if (!setCode && card.set_name) {
-    const m = String(card.set_name).match(/\(([a-z0-9]{2,6})\)/i);
-    if (m) setCode = m[1].toLowerCase();
+  const img =
+    face.image_uris?.normal ||
+    sc.image_uris?.normal ||
+    sc.card_faces?.[0]?.image_uris?.normal ||
+    "";
+
+  if ($("scd-img")) $("scd-img").src = img;
+  $("btn-scd-flip")?.classList.toggle("hidden", !faces || !faces[1]?.image_uris?.normal);
+
+  if ($("scd-name")) $("scd-name").textContent = face.name || sc.name || "Card";
+  if ($("scd-mana")) {
+    $("scd-mana").innerHTML = renderManaPipsHtml(face.mana_cost || extractManaCostFromScryfall(sc));
   }
-  const collectorNum = String(card.collector_number || "").trim();
+  if ($("scd-type")) $("scd-type").textContent = face.type_line || sc.type_line || "";
 
-  // Extract Scryfall UUID from scryfall_id or directly from Scryfall image URL
-  let scryfallId = String(card.scryfall_id || "").trim();
-  if (!/^[0-9a-f-]{36}$/i.test(scryfallId)) {
-    const urlMatch = String(initialImg || "").match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-    scryfallId = urlMatch ? urlMatch[1] : "";
+  const oracle = face.oracle_text || extractOracleTextFromScryfall(sc);
+  const pt =
+    face.power && face.toughness
+      ? `\n\n${face.power}/${face.toughness}`
+      : face.loyalty
+        ? `\n\nLoyalty: ${face.loyalty}`
+        : "";
+  if ($("scd-oracle")) $("scd-oracle").textContent = (oracle || "No rules text.") + pt;
+
+  const flavorEl = $("scd-flavor");
+  if (flavorEl) {
+    const fl = face.flavor_text || sc.flavor_text || "";
+    flavorEl.textContent = fl;
+    flavorEl.classList.toggle("hidden", !fl);
+  }
+}
+
+window.openSearchedCardDetail = async function (idx) {
+  const sc = searchCardResults[idx];
+  if (!sc) return;
+
+  activeSearchedScryfallCard = sc;
+  activeSearchedFaceIdx = 0;
+  renderSearchedCardFace();
+
+  const rar = sc.rarity ? sc.rarity.charAt(0).toUpperCase() + sc.rarity.slice(1) : "";
+  const year = sc.released_at ? sc.released_at.slice(0, 4) : "";
+  if ($("scd-meta")) {
+    $("scd-meta").textContent = [
+      sc.set ? `[${sc.set.toUpperCase()}]` : "",
+      sc.set_name || "",
+      sc.collector_number ? `#${sc.collector_number}` : "",
+      rar,
+      sc.artist ? `Art: ${sc.artist}` : "",
+      year,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   }
 
-  $("wl-detail-img").src = initialImg || "";
-  $("wl-detail-img-wrap")?.classList.toggle("is-foil", isFoil);
-  $("wl-detail-foil-badge")?.classList.toggle("hidden", !isFoil);
-  $("wl-detail-name").textContent = card.name || "Card";
-  $("wl-detail-mana").innerHTML = renderManaPipsHtml(card.mana_cost || "");
-  $("wl-detail-type").textContent = card.type_line || "";
-  $("wl-detail-set").textContent = [
-    setCode ? `[${setCode.toUpperCase()}]` : "",
-    card.set_name || "",
-    collectorNum ? `#${collectorNum}` : "",
-  ].filter(Boolean).join(" ");
-  $("wl-detail-prices").innerHTML = "";
-  $("wl-detail-oracle").textContent = "Loading card details...";
-  setStatus($("wl-detail-status"), "");
-  $("wishlist-detail-modal")?.classList.remove("hidden");
+  if ($("scd-prices")) {
+    const pEur = sc.prices?.eur ? `€ ${Number(sc.prices.eur).toFixed(2)}` : "—";
+    const pFoil = sc.prices?.eur_foil ? `€ ${Number(sc.prices.eur_foil).toFixed(2)}` : "—";
+    const pUsd = sc.prices?.usd ? `$ ${Number(sc.prices.usd).toFixed(2)}` : "—";
+    $("scd-prices").innerHTML = `
+      <div class="wl-price-box"><div class="wl-price-lbl">EUR</div><div class="wl-price-val">${pEur}</div></div>
+      <div class="wl-price-box"><div class="wl-price-lbl">EUR Foil</div><div class="wl-price-val">${pFoil}</div></div>
+      <div class="wl-price-box"><div class="wl-price-lbl">USD</div><div class="wl-price-val">${pUsd}</div></div>
+    `;
+  }
+
+  const cmBtn = $("btn-scd-cardmarket");
+  if (cmBtn) {
+    cmBtn.href =
+      sc.purchase_uris?.cardmarket ||
+      `https://www.cardmarket.com/en/Magic/Products/Search?searchString=${encodeURIComponent(sc.name || "")}`;
+  }
+
+  const legBox = $("scd-legalities");
+  if (legBox) {
+    const formats = [
+      ["commander", "Commander"],
+      ["standard", "Standard"],
+      ["modern", "Modern"],
+      ["pioneer", "Pioneer"],
+      ["pauper", "Pauper"],
+      ["legacy", "Legacy"],
+      ["vintage", "Vintage"],
+      ["brawl", "Brawl"],
+    ];
+    const legs = sc.legalities || {};
+    legBox.innerHTML = formats
+      .map(([key, label]) => {
+        const st = String(legs[key] || "not_legal").toLowerCase();
+        const txt = st === "legal" ? "Legal" : st === "banned" ? "Banned" : st === "restricted" ? "Restr." : "No";
+        return `
+          <div class="scd-leg-pill">
+            <span>${label}</span>
+            <span class="scd-leg-badge ${escapeHtml(st)}">${txt}</span>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  if ($("scd-col-finish")) $("scd-col-finish").value = "nonfoil";
+  if ($("scd-col-qty")) $("scd-col-qty").value = "1";
+  if ($("scd-deck-qty")) $("scd-deck-qty").value = "1";
+  setStatus($("scd-status"), "");
+
+  if (!myDecks.length && currentUser) {
+    await loadDecks();
+  }
+  const deckSel = $("scd-deck-select");
+  if (deckSel) {
+    if (myDecks.length) {
+      deckSel.innerHTML = myDecks
+        .map(
+          (d) =>
+            `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name || "Untitled")} (${escapeHtml(getDeckFormatLabel(d))})</option>`
+        )
+        .join("");
+    } else {
+      deckSel.innerHTML = `<option value="">No decks found</option>`;
+    }
+  }
+
+  $("search-card-detail-modal")?.classList.remove("hidden");
+};
+
+$("btn-scd-flip")?.addEventListener("click", () => {
+  activeSearchedFaceIdx += 1;
+  renderSearchedCardFace();
+});
+
+$("btn-close-scd")?.addEventListener("click", () => {
+  $("search-card-detail-modal")?.classList.add("hidden");
+});
+
+$("search-card-detail-modal")?.addEventListener("click", (e) => {
+  if (e.target === $("search-card-detail-modal")) {
+    $("search-card-detail-modal")?.classList.add("hidden");
+  }
+});
+
+$("btn-scd-add-col")?.addEventListener("click", async () => {
+  const sc = activeSearchedScryfallCard;
+  if (!sc || !currentUser) return;
+
+  const isFoil = $("scd-col-finish")?.value === "foil";
+  const qty = Math.max(1, parseInt($("scd-col-qty")?.value || "1", 10));
+  const row = buildCollectionRowFromScryfall(sc, isFoil, qty);
+
+  const btn = $("btn-scd-add-col");
+  if (btn) btn.disabled = true;
+  setStatus($("scd-status"), `Adding ${qty}x ${row.name} to Collection...`);
+
+  try {
+    const { data: existing, error: selErr } = await sb
+      .from("user_collection")
+      .select("id, quantity")
+      .eq("user_id", currentUser.id)
+      .eq("scryfall_id", row.scryfall_id)
+      .eq("foil", row.foil)
+      .maybeSingle();
+
+    if (selErr) throw selErr;
+
+    if (existing) {
+      const { error } = await sb
+        .from("user_collection")
+        .update({
+          quantity: (existing.quantity || 0) + qty,
+          price_eur: row.price_eur,
+          price_eur_foil: row.price_eur_foil,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.id);
+      if (error) throw error;
+    } else {
+      const { error } = await sb.from("user_collection").insert(row);
+      if (error) throw error;
+    }
+
+    setStatus($("scd-status"), `Added ${qty}x ${row.name}${isFoil ? " (Foil)" : ""} to Collection!`, "ok");
+    if (typeof loadUserCollection === "function") loadUserCollection();
+  } catch (err) {
+    setStatus($("scd-status"), `Error: ${err.message || err}`, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+$("btn-scd-add-deck")?.addEventListener("click", async () => {
+  const sc = activeSearchedScryfallCard;
+  const targetDeckId = $("scd-deck-select")?.value || "";
+  if (!sc || !currentUser) return;
+  if (!targetDeckId) {
+    setStatus($("scd-status"), "Create or select a deck first.", "err");
+    return;
+  }
+
+  const qty = Math.max(1, parseInt($("scd-deck-qty")?.value || "1", 10));
+  const payload = {
+    ...buildCollectionRowFromScryfall(sc, false, qty),
+    oracle_text: extractOracleTextFromScryfall(sc),
+  };
+
+  const btn = $("btn-scd-add-deck");
+  if (btn) btn.disabled = true;
+  setStatus($("scd-status"), `Adding ${qty}x ${sc.name} to deck...`);
+
+  try {
+    const deckName = await saveScanQueueToDeck(targetDeckId, [payload]);
+    setStatus($("scd-status"), `Added ${qty}x ${sc.name} to "${deckName}"!`, "ok");
+  } catch (err) {
+    setStatus($("scd-status"), `Error: ${err.message || err}`, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
 
   try {
     const candidates = [];
@@ -5089,6 +5277,15 @@ $("global-search-input")?.addEventListener("keydown", (e) => {
     clearTimeout(globalSearchTimer);
     runCardSearch();
   }
+});
+$("search-deck-format-select")?.addEventListener("change", () => {
+  updateSearchDeckFiltersUi();
+  runGlobalSearch();
+});
+
+$("search-deck-commander-input")?.addEventListener("input", () => {
+  clearTimeout(globalSearchTimer);
+  globalSearchTimer = setTimeout(runGlobalSearch, 260);
 });
 
 function renderPlayerRowsHtml(rows) {
