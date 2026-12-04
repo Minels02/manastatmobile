@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v5.0;
+const APP_UI_VERSION = "v5.0";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
