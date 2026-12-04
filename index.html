@@ -560,7 +560,7 @@
 
           <div class="search-mode-tabs">
             <button type="button" id="btn-search-tab-players" class="search-mode-btn active">Players</button>
-            <button type="button" id="btn-search-tab-decks" class="search-mode-btn">Public Decks</button>
+            <button type="button" id="btn-search-tab-decks" class="search-mode-btn">Decks</button>
             <button type="button" id="btn-search-tab-cards" class="search-mode-btn">Cards</button>
           </div>
 
@@ -588,72 +588,100 @@
           </div>
 
           <div id="search-card-filters" class="search-card-filters hidden">
-            <div class="scf-row">
-              <select id="scf-type" aria-label="Card Type">
-                <option value="">All Types</option>
-                <option value="creature">Creature</option>
-                <option value="instant">Instant</option>
-                <option value="sorcery">Sorcery</option>
-                <option value="artifact">Artifact</option>
-                <option value="enchantment">Enchantment</option>
-                <option value="planeswalker">Planeswalker</option>
-                <option value="land">Land</option>
-                <option value="battle">Battle</option>
-              </select>
-          
-              <select id="scf-rarity" aria-label="Rarity">
-                <option value="">All Rarities</option>
-                <option value="common">Common</option>
-                <option value="uncommon">Uncommon</option>
-                <option value="rare">Rare</option>
-                <option value="mythic">Mythic</option>
-              </select>
+            <div class="scf-field">
+              <label class="scf-label">Colors</label>
+              <div class="scf-colors" id="scf-colors" aria-label="Colors">
+                <button type="button" class="scf-color-btn" data-color="w" title="White">
+                  <img src="https://svgs.scryfall.io/card-symbols/W.svg" alt="W" />
+                </button>
+                <button type="button" class="scf-color-btn" data-color="u" title="Blue">
+                  <img src="https://svgs.scryfall.io/card-symbols/U.svg" alt="U" />
+                </button>
+                <button type="button" class="scf-color-btn" data-color="b" title="Black">
+                  <img src="https://svgs.scryfall.io/card-symbols/B.svg" alt="B" />
+                </button>
+                <button type="button" class="scf-color-btn" data-color="r" title="Red">
+                  <img src="https://svgs.scryfall.io/card-symbols/R.svg" alt="R" />
+                </button>
+                <button type="button" class="scf-color-btn" data-color="g" title="Green">
+                  <img src="https://svgs.scryfall.io/card-symbols/G.svg" alt="G" />
+                </button>
+                <button type="button" class="scf-color-btn" data-color="c" title="Colorless">
+                  <img src="https://svgs.scryfall.io/card-symbols/C.svg" alt="C" />
+                </button>
+              </div>
             </div>
-          
-            <div class="scf-colors" id="scf-colors" aria-label="Colors">
-              <button type="button" class="scf-color-btn" data-color="w">W</button>
-              <button type="button" class="scf-color-btn" data-color="u">U</button>
-              <button type="button" class="scf-color-btn" data-color="b">B</button>
-              <button type="button" class="scf-color-btn" data-color="r">R</button>
-              <button type="button" class="scf-color-btn" data-color="g">G</button>
-              <button type="button" class="scf-color-btn" data-color="c">C</button>
+
+            <div class="scf-grid-2">
+              <div class="scf-field">
+                <label class="scf-label" for="scf-type">Card Type</label>
+                <select id="scf-type" aria-label="Card Type">
+                  <option value="">All Types</option>
+                  <option value="creature">Creature</option>
+                  <option value="instant">Instant</option>
+                  <option value="sorcery">Sorcery</option>
+                  <option value="artifact">Artifact</option>
+                  <option value="enchantment">Enchantment</option>
+                  <option value="planeswalker">Planeswalker</option>
+                  <option value="land">Land</option>
+                  <option value="battle">Battle</option>
+                </select>
+              </div>
+
+              <div class="scf-field">
+                <label class="scf-label" for="scf-rarity">Rarity</label>
+                <select id="scf-rarity" aria-label="Rarity">
+                  <option value="">All Rarities</option>
+                  <option value="common">Common</option>
+                  <option value="uncommon">Uncommon</option>
+                  <option value="rare">Rare</option>
+                  <option value="mythic">Mythic</option>
+                </select>
+              </div>
             </div>
-          
-            <div class="scf-row">
+
+            <div class="scf-grid-2">
+              <div class="scf-field">
+                <label class="scf-label" for="scf-cmc">Mana Value</label>
+                <div class="scf-cmc-wrap">
+                  <select id="scf-cmc-op" aria-label="Mana Value Operator">
+                    <option value="=">=</option>
+                    <option value="<=">≤</option>
+                    <option value=">=">≥</option>
+                  </select>
+                  <input
+                    id="scf-cmc"
+                    type="number"
+                    min="0"
+                    max="20"
+                    inputmode="numeric"
+                    placeholder="Any"
+                  />
+                </div>
+              </div>
+
+              <div class="scf-field">
+                <label class="scf-label" for="scf-set">Set Code</label>
+                <input
+                  id="scf-set"
+                  type="text"
+                  maxlength="5"
+                  placeholder="e.g. MH3, BLB"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+
+            <div class="scf-field">
+              <label class="scf-label" for="scf-keywords">Keywords / Rules Text</label>
               <input
                 id="scf-keywords"
                 type="text"
-                placeholder="Keywords / text (e.g. flying, lifelink)"
+                placeholder="e.g. flying, lifelink, draw a card"
                 autocomplete="off"
               />
             </div>
-          
-            <div class="scf-row">
-              <div class="scf-cmc-wrap">
-                <select id="scf-cmc-op" aria-label="Mana Value Operator">
-                  <option value="=">MV =</option>
-                  <option value="<=">MV ≤</option>
-                  <option value=">=">MV ≥</option>
-                </select>
-                <input
-                  id="scf-cmc"
-                  type="number"
-                  min="0"
-                  max="20"
-                  inputmode="numeric"
-                  placeholder="Cost"
-                />
-              </div>
-          
-              <input
-                id="scf-set"
-                type="text"
-                maxlength="5"
-                placeholder="Set (e.g. MH3, BLB)"
-                autocomplete="off"
-              />
-            </div>
-          
+
             <div class="scf-actions">
               <button type="button" id="btn-scf-reset" class="btn">Reset</button>
               <button type="button" id="btn-scf-apply" class="btn primary">Search Cards</button>
