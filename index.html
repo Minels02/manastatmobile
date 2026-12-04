@@ -561,6 +561,7 @@
           <div class="search-mode-tabs">
             <button type="button" id="btn-search-tab-players" class="search-mode-btn active">Players</button>
             <button type="button" id="btn-search-tab-decks" class="search-mode-btn">Public Decks</button>
+            <button type="button" id="btn-search-tab-cards" class="search-mode-btn">Cards</button>
           </div>
 
           <div id="search-deck-filters" class="search-deck-filters hidden">
@@ -585,6 +586,84 @@
               autocomplete="off"
             />
           </div>
+
+          <div id="search-card-filters" class="search-card-filters hidden">
+            <div class="scf-row">
+              <select id="scf-type" aria-label="Card Type">
+                <option value="">All Types</option>
+                <option value="creature">Creature</option>
+                <option value="instant">Instant</option>
+                <option value="sorcery">Sorcery</option>
+                <option value="artifact">Artifact</option>
+                <option value="enchantment">Enchantment</option>
+                <option value="planeswalker">Planeswalker</option>
+                <option value="land">Land</option>
+                <option value="battle">Battle</option>
+              </select>
+          
+              <select id="scf-rarity" aria-label="Rarity">
+                <option value="">All Rarities</option>
+                <option value="common">Common</option>
+                <option value="uncommon">Uncommon</option>
+                <option value="rare">Rare</option>
+                <option value="mythic">Mythic</option>
+              </select>
+            </div>
+          
+            <div class="scf-colors" id="scf-colors" aria-label="Colors">
+              <button type="button" class="scf-color-btn" data-color="w">W</button>
+              <button type="button" class="scf-color-btn" data-color="u">U</button>
+              <button type="button" class="scf-color-btn" data-color="b">B</button>
+              <button type="button" class="scf-color-btn" data-color="r">R</button>
+              <button type="button" class="scf-color-btn" data-color="g">G</button>
+              <button type="button" class="scf-color-btn" data-color="c">C</button>
+            </div>
+          
+            <div class="scf-row">
+              <input
+                id="scf-keywords"
+                type="text"
+                placeholder="Keywords / text (e.g. flying, lifelink)"
+                autocomplete="off"
+              />
+            </div>
+          
+            <div class="scf-row">
+              <div class="scf-cmc-wrap">
+                <select id="scf-cmc-op" aria-label="Mana Value Operator">
+                  <option value="=">MV =</option>
+                  <option value="<=">MV ≤</option>
+                  <option value=">=">MV ≥</option>
+                </select>
+                <input
+                  id="scf-cmc"
+                  type="number"
+                  min="0"
+                  max="20"
+                  inputmode="numeric"
+                  placeholder="Cost"
+                />
+              </div>
+          
+              <input
+                id="scf-set"
+                type="text"
+                maxlength="5"
+                placeholder="Set (e.g. MH3, BLB)"
+                autocomplete="off"
+              />
+            </div>
+          
+            <div class="scf-actions">
+              <button type="button" id="btn-scf-reset" class="btn">Reset</button>
+              <button type="button" id="btn-scf-apply" class="btn primary">Search Cards</button>
+            </div>
+          </div>
+          
+          <div id="search-cards-grid" class="search-cards-grid hidden"></div>
+          <button type="button" id="btn-scf-load-more" class="btn hidden" style="width:100%;margin-top:10px;">
+            Load more cards
+          </button>
 
           <p id="global-search-status" class="status"></p>
           <div id="global-search-results" class="search-results-list"></div>
