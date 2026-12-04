@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v4.9";
+const APP_UI_VERSION = "v5.0;
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -5015,15 +5015,40 @@ function updateSearchDeckFiltersUi() {
   const filtersBox = $("search-deck-filters");
   const fmtSel = $("search-deck-format-select");
   const cmdInp = $("search-deck-commander-input");
-  if (!filtersBox || !fmtSel || !cmdInp) return;
+  const cardFilters = $("search-card-filters");
+  const cardsGrid = $("search-cards-grid");
+  const loadMoreBtn = $("btn-scf-load-more");
+  const resultsList = $("global-search-results");
+  const searchInp = $("global-search-input");
 
-  if (searchMode === "decks") {
-    filtersBox.classList.remove("hidden");
-    const isCmd = isCommanderFormat(fmtSel.value);
-    cmdInp.classList.toggle("hidden", !isCmd);
-    if (!isCmd) cmdInp.value = "";
+  const isDecks = searchMode === "decks";
+  const isCards = searchMode === "cards";
+
+  if (filtersBox && fmtSel && cmdInp) {
+    if (isDecks) {
+      filtersBox.classList.remove("hidden");
+      const isCmd = isCommanderFormat(fmtSel.value);
+      cmdInp.classList.toggle("hidden", !isCmd);
+      if (!isCmd) cmdInp.value = "";
+    } else {
+      filtersBox.classList.add("hidden");
+    }
+  }
+
+  cardFilters?.classList.toggle("hidden", !isCards);
+  cardsGrid?.classList.toggle("hidden", !isCards);
+  resultsList?.classList.toggle("hidden", isCards);
+
+  if (!isCards) {
+    loadMoreBtn?.classList.add("hidden");
   } else {
-    filtersBox.classList.add("hidden");
+    loadMoreBtn?.classList.toggle("hidden", !searchCardNextPage);
+  }
+
+  if (searchInp) {
+    if (isCards) searchInp.placeholder = "Search card name...";
+    else if (isDecks) searchInp.placeholder = "Search public decks...";
+    else searchInp.placeholder = "Search players...";
   }
 }
 
@@ -5035,35 +5060,35 @@ async function initSearchTab() {
   await runGlobalSearch();
 }
 
-$("btn-search-tab-players")?.addEventListener("click", () => {
-  searchMode = "players";
-  $("btn-search-tab-players").classList.add("active");
-  $("btn-search-tab-decks").classList.remove("active");
+function setSearchModeTab(mode) {
+  searchMode = mode;
+  $("btn-search-tab-players")?.classList.toggle("active", mode === "players");
+  $("btn-search-tab-decks")?.classList.toggle("active", mode === "decks");
+  $("btn-search-tab-cards")?.classList.toggle("active", mode === "cards");
+  setStatus($("global-search-status"), "");
   updateSearchDeckFiltersUi();
-  runGlobalSearch();
-});
+  if (mode !== "cards") {
+    runGlobalSearch();
+  }
+}
 
-$("btn-search-tab-decks")?.addEventListener("click", () => {
-  searchMode = "decks";
-  $("btn-search-tab-decks").classList.add("active");
-  $("btn-search-tab-players").classList.remove("active");
-  updateSearchDeckFiltersUi();
-  runGlobalSearch();
-});
+$("btn-search-tab-players")?.addEventListener("click", () => setSearchModeTab("players"));
+$("btn-search-tab-decks")?.addEventListener("click", () => setSearchModeTab("decks"));
+$("btn-search-tab-cards")?.addEventListener("click", () => setSearchModeTab("cards"));
 
 $("global-search-input")?.addEventListener("input", () => {
   clearTimeout(globalSearchTimer);
-  globalSearchTimer = setTimeout(runGlobalSearch, 260);
+  globalSearchTimer = setTimeout(() => {
+    if (searchMode === "cards") runCardSearch();
+    else runGlobalSearch();
+  }, 320);
 });
 
-$("search-deck-format-select")?.addEventListener("change", () => {
-  updateSearchDeckFiltersUi();
-  runGlobalSearch();
-});
-
-$("search-deck-commander-input")?.addEventListener("input", () => {
-  clearTimeout(globalSearchTimer);
-  globalSearchTimer = setTimeout(runGlobalSearch, 260);
+$("global-search-input")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && searchMode === "cards") {
+    clearTimeout(globalSearchTimer);
+    runCardSearch();
+  }
 });
 
 function renderPlayerRowsHtml(rows) {
@@ -5094,6 +5119,10 @@ async function runGlobalSearch() {
   const q = ($("global-search-input")?.value || "").trim();
   const listEl = $("global-search-results");
   if (!listEl) return;
+  if (searchMode === "cards") {
+    await runCardSearch();
+    return;
+  }
 
   if (searchMode === "players") {
     if (!q) {
@@ -5255,6 +5284,220 @@ async function runGlobalSearch() {
   }
 }
 
+
+// ---- SEARCH: SPECIFIC CARDS (SCRYFALL) ----
+let searchCardResults = [];
+let searchCardNextPage = null;
+const selectedCardColors = new Set();
+
+function buildScryfallCardQuery() {
+  const parts = [];
+
+  // 1. Nome (usa la barra di ricerca principale #global-search-input)
+  const nameVal = ($("global-search-input")?.value || "").trim();
+  if (nameVal) parts.push(nameVal);
+
+  // 2. Tipo
+  const typeVal = ($("scf-type")?.value || "").trim();
+  if (typeVal) parts.push(`t:${typeVal}`);
+
+  // 3. Colori (W, U, B, R, G, C)
+  if (selectedCardColors.size > 0) {
+    if (selectedCardColors.has("c") && selectedCardColors.size === 1) {
+      parts.push("c:c");
+    } else {
+      const colors = [...selectedCardColors].filter((c) => c !== "c").join("");
+      if (colors) parts.push(`c:${colors}`);
+    }
+  }
+
+  // 4. Parole chiave / testo regole (separate da virgola)
+  const kwRaw = ($("scf-keywords")?.value || "").trim();
+  if (kwRaw) {
+    kwRaw
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean)
+      .forEach((k) => parts.push(`o:"${k.replace(/"/g, "")}"`));
+  }
+
+  // 5. Costo di mana (MV / CMC)
+  const cmcVal = ($("scf-cmc")?.value || "").trim();
+  const cmcOp = $("scf-cmc-op")?.value || "=";
+  if (cmcVal !== "") parts.push(`mv${cmcOp}${cmcVal}`);
+
+  // 6. Set (codice espansione, es. mh3, blb)
+  const setVal = ($("scf-set")?.value || "").trim().toLowerCase();
+  if (setVal) parts.push(`e:${setVal}`);
+
+  // 7. Rarità
+  const rarityVal = ($("scf-rarity")?.value || "").trim();
+  if (rarityVal) parts.push(`r:${rarityVal}`);
+
+  return parts.join(" ");
+}
+
+function renderSearchedCards() {
+  const grid = $("search-cards-grid");
+  const loadMoreBtn = $("btn-scf-load-more");
+  if (!grid) return;
+
+  if (!searchCardResults.length) {
+    grid.innerHTML = `<p class="muted" style="grid-column:1/-1;text-align:center;">No cards found.</p>`;
+    loadMoreBtn?.classList.add("hidden");
+    return;
+  }
+
+  grid.innerHTML = searchCardResults
+    .map((c, idx) => {
+      const img =
+        c.image_uris?.normal ||
+        c.image_uris?.small ||
+        c.card_faces?.[0]?.image_uris?.normal ||
+        c.card_faces?.[0]?.image_uris?.small ||
+        "";
+      const eur = c.prices?.eur ? `€${Number(c.prices.eur).toFixed(2)}` : "—";
+      const setCode = (c.set || "").toUpperCase();
+      return `
+        <div class="scf-card-tile" onclick="openSearchedCardDetail(${idx})">
+          ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(c.name || "")}" loading="lazy" />` : ""}
+          <div class="scf-card-name">${escapeHtml(c.name || "")}</div>
+          <div class="scf-card-meta">
+            <span>${escapeHtml(setCode)}</span>
+            <span>${eur}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  loadMoreBtn?.classList.toggle("hidden", !searchCardNextPage);
+}
+
+async function runCardSearch(nextPageUrl = null) {
+  const grid = $("search-cards-grid");
+  const loadMoreBtn = $("btn-scf-load-more");
+  if (!grid) return;
+
+  let url = nextPageUrl;
+  if (!url) {
+    const q = buildScryfallCardQuery();
+    if (!q) {
+      searchCardResults = [];
+      searchCardNextPage = null;
+      grid.innerHTML = `<p class="muted" style="grid-column:1/-1;text-align:center;">Enter a card name or select at least one filter.</p>`;
+      loadMoreBtn?.classList.add("hidden");
+      setStatus($("global-search-status"), "");
+      return;
+    }
+    url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards`;
+    searchCardResults = [];
+    setStatus($("global-search-status"), "Searching Scryfall...");
+  } else {
+    setStatus($("global-search-status"), "Loading more cards...");
+  }
+
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      if (!nextPageUrl) {
+        searchCardResults = [];
+        searchCardNextPage = null;
+        renderSearchedCards();
+      }
+      setStatus($("global-search-status"), "");
+      return;
+    }
+    const json = await resp.json();
+    const incoming = json.data || [];
+    searchCardResults = nextPageUrl ? searchCardResults.concat(incoming) : incoming;
+    searchCardNextPage = json.has_more ? json.next_page : null;
+    setStatus($("global-search-status"), "");
+    renderSearchedCards();
+  } catch {
+    setStatus($("global-search-status"), "Scryfall connection error.", "err");
+  }
+}
+
+window.openSearchedCardDetail = function (idx) {
+  const sc = searchCardResults[idx];
+  if (!sc) return;
+
+  const img = sc.image_uris?.normal || sc.card_faces?.[0]?.image_uris?.normal || "";
+  const rar = sc.rarity ? sc.rarity.charAt(0).toUpperCase() + sc.rarity.slice(1) : "";
+  const oracle = extractOracleTextFromScryfall(sc);
+  const pt =
+    sc.power && sc.toughness
+      ? `\n\n${sc.power}/${sc.toughness}`
+      : sc.loyalty
+        ? `\n\nLoyalty: ${sc.loyalty}`
+        : "";
+
+  if ($("wl-detail-img")) $("wl-detail-img").src = img;
+  $("wl-detail-img-wrap")?.classList.remove("is-foil");
+  $("wl-detail-foil-badge")?.classList.add("hidden");
+  if ($("wl-detail-name")) $("wl-detail-name").textContent = sc.name || "Card";
+  if ($("wl-detail-mana")) $("wl-detail-mana").innerHTML = renderManaPipsHtml(extractManaCostFromScryfall(sc));
+  if ($("wl-detail-type")) $("wl-detail-type").textContent = sc.type_line || "";
+  if ($("wl-detail-set")) {
+    $("wl-detail-set").textContent = [
+      sc.set ? `[${sc.set.toUpperCase()}]` : "",
+      sc.set_name || "",
+      sc.collector_number ? `#${sc.collector_number}` : "",
+      rar,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  if ($("wl-detail-prices")) {
+    const pEur = sc.prices?.eur ? `€ ${Number(sc.prices.eur).toFixed(2)}` : "—";
+    const pFoil = sc.prices?.eur_foil ? `€ ${Number(sc.prices.eur_foil).toFixed(2)}` : "—";
+    const pUsd = sc.prices?.usd ? `$ ${Number(sc.prices.usd).toFixed(2)}` : "—";
+    $("wl-detail-prices").innerHTML = `
+      <div class="wl-price-box"><div class="wl-price-lbl">EUR</div><div class="wl-price-val">${pEur}</div></div>
+      <div class="wl-price-box"><div class="wl-price-lbl">EUR Foil</div><div class="wl-price-val">${pFoil}</div></div>
+      <div class="wl-price-box"><div class="wl-price-lbl">USD</div><div class="wl-price-val">${pUsd}</div></div>
+    `;
+  }
+  if ($("wl-detail-oracle")) $("wl-detail-oracle").textContent = (oracle || "No rules text.") + pt;
+  setStatus($("wl-detail-status"), "");
+  $("wishlist-detail-modal")?.classList.remove("hidden");
+};
+
+document.querySelectorAll("#scf-colors .scf-color-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const col = btn.dataset.color;
+    if (selectedCardColors.has(col)) {
+      selectedCardColors.delete(col);
+      btn.classList.remove("active");
+    } else {
+      selectedCardColors.add(col);
+      btn.classList.add("active");
+    }
+  });
+});
+
+$("btn-scf-apply")?.addEventListener("click", () => runCardSearch());
+$("btn-scf-load-more")?.addEventListener("click", () => {
+  if (searchCardNextPage) runCardSearch(searchCardNextPage);
+});
+
+$("btn-scf-reset")?.addEventListener("click", () => {
+  if ($("global-search-input")) $("global-search-input").value = "";
+  if ($("scf-type")) $("scf-type").value = "";
+  if ($("scf-rarity")) $("scf-rarity").value = "";
+  if ($("scf-keywords")) $("scf-keywords").value = "";
+  if ($("scf-cmc")) $("scf-cmc").value = "";
+  if ($("scf-cmc-op")) $("scf-cmc-op").value = "=";
+  if ($("scf-set")) $("scf-set").value = "";
+  selectedCardColors.clear();
+  document.querySelectorAll("#scf-colors .scf-color-btn").forEach((b) => b.classList.remove("active"));
+  searchCardResults = [];
+  searchCardNextPage = null;
+  if ($("search-cards-grid")) $("search-cards-grid").innerHTML = "";
+  $("btn-scf-load-more")?.classList.add("hidden");
+  setStatus($("global-search-status"), "");
+});
 let pubProfileTargetUid = null;
 let pubProfileFriendship = null;
 
