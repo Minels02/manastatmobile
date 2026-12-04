@@ -21,7 +21,7 @@ const STORAGE_SETS_KEY = "manastat_scanner_selected_sets";
 const STORAGE_SCAN_QUEUE_KEY = "manastat_scanner_queue_v1";
 
 // Version badge always visible above the bottom navigation bar
-const APP_UI_VERSION = "v5.1";
+const APP_UI_VERSION = "v5.2";
 let connectedServerVersion = "";
 
 function renderVersionBadge() {
@@ -5539,7 +5539,17 @@ window.openSearchedCardDetail = async function (idx) {
   if ($("scd-col-qty")) $("scd-col-qty").value = "1";
   if ($("scd-deck-qty")) $("scd-deck-qty").value = "1";
   setStatus($("scd-status"), "");
-
+  if (!myBinders.length && currentUser && typeof loadUserBinders === "function") {
+    await loadUserBinders();
+  }
+  const binderSel = $("scd-col-binder");
+  if (binderSel) {
+    binderSel.innerHTML =
+      `<option value="">No Binder</option>` +
+      myBinders
+        .map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name || "Binder")}</option>`)
+        .join("");
+  }
   if (!myDecks.length && currentUser) {
     await loadDecks();
   }
@@ -5581,6 +5591,7 @@ $("btn-scd-add-col")?.addEventListener("click", async () => {
 
   const isFoil = $("scd-col-finish")?.value === "foil";
   const qty = Math.max(1, parseInt($("scd-col-qty")?.value || "1", 10));
+  const binderId = ($("scd-col-binder")?.value || "").trim();
   const row = buildCollectionRowFromScryfall(sc, isFoil, qty);
 
   const btn = $("btn-scd-add-col");
@@ -5598,6 +5609,7 @@ $("btn-scd-add-col")?.addEventListener("click", async () => {
 
     if (selErr) throw selErr;
 
+    let colItemId = null;
     if (existing) {
       const { error } = await sb
         .from("user_collection")
@@ -5609,12 +5621,28 @@ $("btn-scd-add-col")?.addEventListener("click", async () => {
         })
         .eq("id", existing.id);
       if (error) throw error;
+      colItemId = existing.id;
     } else {
-      const { error } = await sb.from("user_collection").insert(row);
+      const { data: inserted, error } = await sb
+        .from("user_collection")
+        .insert(row)
+        .select("id")
+        .single();
       if (error) throw error;
+      colItemId = inserted?.id || null;
     }
 
-    setStatus($("scd-status"), `Added ${qty}x ${row.name}${isFoil ? " (Foil)" : ""} to Collection!`, "ok");
+    if (binderId && colItemId) {
+      await sb
+        .from("user_binder_items")
+        .upsert({ binder_id: binderId, collection_item_id: colItemId });
+      if (!binderItemsMap.has(binderId)) binderItemsMap.set(binderId, new Set());
+      binderItemsMap.get(binderId).add(String(colItemId));
+    }
+
+    const bName = binderId ? myBinders.find((b) => String(b.id) === binderId)?.name : "";
+    const extraTxt = bName ? ` & "${bName}"` : "";
+    setStatus($("scd-status"), `Added ${qty}x ${row.name}${isFoil ? " (Foil)" : ""} to Collection${extraTxt}!`, "ok");
     if (typeof loadUserCollection === "function") loadUserCollection();
   } catch (err) {
     setStatus($("scd-status"), `Error: ${err.message || err}`, "err");
