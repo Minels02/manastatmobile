@@ -1166,7 +1166,62 @@
 
         <button id="btn-logout" type="button" class="btn profile-logout-btn">Sign Out</button>
       </section>
+      <!-- MODAL: SEARCH CARD DETAIL -->
+      <div id="search-card-detail-modal" class="proposal-overlay hidden">
+        <div class="proposal-card modal-scroll-card scd-modal">
+          <div class="scd-img-wrap">
+            <img id="scd-img" src="" alt="Card" class="scd-img" />
+            <button type="button" id="btn-scd-flip" class="scd-flip-btn hidden">↻ Flip</button>
+          </div>
 
+          <div class="scd-header">
+            <h3 id="scd-name">Card</h3>
+            <div id="scd-mana" class="deck-card-mana"></div>
+          </div>
+          <p id="scd-type" class="scd-sub"></p>
+          <p id="scd-meta" class="scd-sub muted"></p>
+
+          <div id="scd-prices" class="wishlist-prices-grid"></div>
+
+          <a id="btn-scd-cardmarket" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-cardmarket">
+            Open on Cardmarket ↗
+          </a>
+
+          <div id="scd-oracle" class="card-oracle-box"></div>
+          <p id="scd-flavor" class="scd-flavor hidden"></p>
+
+          <div class="scd-section">
+            <div class="scd-section-title">Legality</div>
+            <div id="scd-legalities" class="scd-legalities-grid"></div>
+          </div>
+
+          <div class="scd-section">
+            <div class="scd-section-title">Add to Collection</div>
+            <div class="scd-action-row">
+              <select id="scd-col-finish" aria-label="Finish">
+                <option value="nonfoil">Non-Foil</option>
+                <option value="foil">✨ Foil</option>
+              </select>
+              <input id="scd-col-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
+              <button type="button" id="btn-scd-add-col" class="btn primary small">+ Collection</button>
+            </div>
+          </div>
+
+          <div class="scd-section">
+            <div class="scd-section-title">Add to Deck</div>
+            <div class="scd-action-row">
+              <select id="scd-deck-select" aria-label="Select Deck">
+                <option value="">— Select deck —</option>
+              </select>
+              <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
+              <button type="button" id="btn-scd-add-deck" class="btn primary small">+ Deck</button>
+            </div>
+          </div>
+
+          <p id="scd-status" class="status"></p>
+          <button id="btn-close-scd" type="button" class="btn" style="width:100%;margin-top:6px;">Close</button>
+        </div>
+      </div>
       <!-- MODAL: WISHLIST / SHOWCASE CARD DETAIL -->
       <div id="wishlist-detail-modal" class="proposal-overlay hidden">
         <div class="proposal-card card-detail-modal">
