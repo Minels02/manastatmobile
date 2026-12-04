@@ -3644,38 +3644,72 @@ body.scanner-mode #app {
   background: rgba(15, 23, 42, 0.85) !important;
 }
 
+/* ===== SEARCH TABS (3 IN UNA RIGA) ===== */
+.search-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.search-mode-btn {
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
 /* ===== CARD SEARCH FILTERS & GRID ===== */
 .search-card-filters {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px;
-  background: #181c26;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  background: #141822;
   border: 1px solid #2b3245;
   border-radius: 12px;
 }
 
-.scf-row {
-  display: flex;
-  gap: 8px;
+.scf-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
-.scf-row > select,
-.scf-row > input,
-.scf-cmc-wrap {
-  flex: 1;
+.scf-field {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
+.scf-label {
+  margin: 0 0 5px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.search-card-filters input:not([type="checkbox"]):not([type="radio"]),
+.search-card-filters select {
+  padding: 8px 10px;
+  font-size: 0.88rem;
+  border-radius: 8px;
+  background: #0f131b;
+  border: 1px solid #2d3548;
+  color: #eef2f8;
+}
+
 .scf-cmc-wrap {
   display: flex;
-  gap: 4px;
+  gap: 5px;
 }
 
 .scf-cmc-wrap select {
-  width: 72px;
-  flex: 0 0 72px;
+  width: 54px;
+  flex: 0 0 54px;
+  padding: 8px 4px;
+  text-align: center;
 }
 
 .scf-cmc-wrap input {
@@ -3683,6 +3717,7 @@ body.scanner-mode #app {
   min-width: 0;
 }
 
+/* Pulsanti mana SVG */
 .scf-colors {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -3690,37 +3725,62 @@ body.scanner-mode #app {
 }
 
 .scf-color-btn {
-  height: 36px;
-  border-radius: 8px;
-  border: 1px solid #343c52;
-  background: #12151d;
-  color: #cbd3e6;
-  font-weight: 700;
-  font-size: 0.85rem;
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid #2b3245;
+  background: #0f131b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
 }
 
-.scf-color-btn.active[data-color="w"] { background: #f3e8c8; color: #1b1b1b; border-color: #fff3d1; }
-.scf-color-btn.active[data-color="u"] { background: #2d7dd2; color: #ffffff; border-color: #6ab0ff; }
-.scf-color-btn.active[data-color="b"] { background: #4a3f55; color: #ffffff; border-color: #9b87b3; }
-.scf-color-btn.active[data-color="r"] { background: #d64541; color: #ffffff; border-color: #ff7b77; }
-.scf-color-btn.active[data-color="g"] { background: #2e8b57; color: #ffffff; border-color: #63c78f; }
-.scf-color-btn.active[data-color="c"] { background: #7f8c8d; color: #ffffff; border-color: #bdc3c7; }
+.scf-color-btn img {
+  width: 24px;
+  height: 24px;
+  opacity: 0.42;
+  filter: grayscale(35%);
+  transition: opacity 0.15s ease, filter 0.15s ease, transform 0.12s ease;
+  pointer-events: none;
+}
+
+.scf-color-btn.active {
+  background: #1f283b;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+
+.scf-color-btn.active img {
+  opacity: 1;
+  filter: none;
+  transform: scale(1.08);
+}
+
+.scf-color-btn.active[data-color="w"] { border-color: #f3e8c8; box-shadow: 0 0 0 2px rgba(243, 232, 200, 0.25); }
+.scf-color-btn.active[data-color="u"] { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28); }
+.scf-color-btn.active[data-color="b"] { border-color: #a78bfa; box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.28); }
+.scf-color-btn.active[data-color="r"] { border-color: #f87171; box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.28); }
+.scf-color-btn.active[data-color="g"] { border-color: #4ade80; box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.28); }
+.scf-color-btn.active[data-color="c"] { border-color: #cbd5e1; box-shadow: 0 0 0 2px rgba(203, 213, 225, 0.25); }
 
 .scf-actions {
   display: flex;
   gap: 8px;
+  margin-top: 2px;
 }
 
 .scf-actions .btn {
   flex: 1;
+  margin-top: 0;
 }
 
 .search-cards-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .scf-card-tile {
