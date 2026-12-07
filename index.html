@@ -7,15 +7,17 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>ManaStat Companion</title>
+  <title>LotusStat</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=32" />
+  <link rel="stylesheet" href="style.css?v=33" />
 </head>
 <body>
   <div id="app">
     <!-- LOGIN -->
     <section id="login-view" class="card">
-      <h1>ManaStat</h1>
+      <h1>LotusStat</h1>
       <p class="muted">Sign in or create an account synced with the desktop app.</p>
       <label for="email">Email</label>
       <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
@@ -687,7 +689,7 @@
               <button type="button" id="btn-scf-apply" class="btn primary">Search Cards</button>
             </div>
           </div>
-          
+
           <div id="search-cards-grid" class="search-cards-grid hidden"></div>
           <button type="button" id="btn-scf-load-more" class="btn hidden" style="width:100%;margin-top:10px;">
             Load more cards
@@ -805,13 +807,13 @@
               </div>
             </div>
 
-    
             <!-- VIEW MODE: ALL CARDS / EXPANSIONS / BINDERS -->
             <div class="col-mode-tabs">
               <button type="button" id="btn-col-mode-all" class="col-mode-btn active">All Cards</button>
               <button type="button" id="btn-col-mode-sets" class="col-mode-btn">Expansions</button>
               <button type="button" id="btn-col-mode-binders" class="col-mode-btn">Binders</button>
             </div>
+
             <!-- SEARCH -->
             <div class="deck-search-row" style="margin-top:8px;">
               <input
@@ -1166,6 +1168,7 @@
 
         <button id="btn-logout" type="button" class="btn profile-logout-btn">Sign Out</button>
       </section>
+
       <!-- MODAL: SEARCH CARD DETAIL -->
       <div id="search-card-detail-modal" class="proposal-overlay hidden">
         <div class="proposal-card modal-scroll-card scd-modal">
@@ -1221,116 +1224,13 @@
               <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
               <button type="button" id="btn-scd-add-deck" class="btn primary">+ Add to Deck</button>
             </div>
-          </div><div class="scd-section">
-            <div class="scd-section-title">Add to Collection</div>
-            <div class="scd-grid-2">
-              <select id="scd-col-finish" aria-label="Finish">
-                <option value="nonfoil">Non-Foil</option>
-                <option value="foil">✨ Foil</option>
-              </select>
-              <select id="scd-col-binder" aria-label="Binder">
-                <option value="">No Binder</option>
-              </select>
-            </div>
-            <div class="scd-qty-btn-row">
-              <input id="scd-col-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-col" class="btn primary">+ Add to Collection</button>
-            </div>
-          </div>
-
-          <div class="scd-section">
-            <div class="scd-section-title">Add to Deck</div>
-            <select id="scd-deck-select" class="scd-full-select" aria-label="Select Deck">
-              <option value="">— Select deck —</option>
-            </select>
-            <div class="scd-qty-btn-row">
-              <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-deck" class="btn primary">+ Add to Deck</button>
-            </div>
-          </div><div class="scd-section">
-            <div class="scd-section-title">Add to Collection</div>
-            <div class="scd-grid-2">
-              <select id="scd-col-finish" aria-label="Finish">
-                <option value="nonfoil">Non-Foil</option>
-                <option value="foil">✨ Foil</option>
-              </select>
-              <select id="scd-col-binder" aria-label="Binder">
-                <option value="">No Binder</option>
-              </select>
-            </div>
-            <div class="scd-qty-btn-row">
-              <input id="scd-col-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-col" class="btn primary">+ Add to Collection</button>
-            </div>
-          </div>
-
-          <div class="scd-section">
-            <div class="scd-section-title">Add to Deck</div>
-            <select id="scd-deck-select" class="scd-full-select" aria-label="Select Deck">
-              <option value="">— Select deck —</option>
-            </select>
-            <div class="scd-qty-btn-row">
-              <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-deck" class="btn primary">+ Add to Deck</button>
-            </div>
-          </div><div class="scd-section">
-            <div class="scd-section-title">Add to Collection</div>
-            <div class="scd-grid-2">
-              <select id="scd-col-finish" aria-label="Finish">
-                <option value="nonfoil">Non-Foil</option>
-                <option value="foil">✨ Foil</option>
-              </select>
-              <select id="scd-col-binder" aria-label="Binder">
-                <option value="">No Binder</option>
-              </select>
-            </div>
-            <div class="scd-qty-btn-row">
-              <input id="scd-col-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-col" class="btn primary">+ Add to Collection</button>
-            </div>
-          </div>
-
-          <div class="scd-section">
-            <div class="scd-section-title">Add to Deck</div>
-            <select id="scd-deck-select" class="scd-full-select" aria-label="Select Deck">
-              <option value="">— Select deck —</option>
-            </select>
-            <div class="scd-qty-btn-row">
-              <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-deck" class="btn primary">+ Add to Deck</button>
-            </div>
-          </div><div class="scd-section">
-            <div class="scd-section-title">Add to Collection</div>
-            <div class="scd-grid-2">
-              <select id="scd-col-finish" aria-label="Finish">
-                <option value="nonfoil">Non-Foil</option>
-                <option value="foil">✨ Foil</option>
-              </select>
-              <select id="scd-col-binder" aria-label="Binder">
-                <option value="">No Binder</option>
-              </select>
-            </div>
-            <div class="scd-qty-btn-row">
-              <input id="scd-col-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-col" class="btn primary">+ Add to Collection</button>
-            </div>
-          </div>
-
-          <div class="scd-section">
-            <div class="scd-section-title">Add to Deck</div>
-            <select id="scd-deck-select" class="scd-full-select" aria-label="Select Deck">
-              <option value="">— Select deck —</option>
-            </select>
-            <div class="scd-qty-btn-row">
-              <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-deck" class="btn primary">+ Add to Deck</button>
-            </div>
           </div>
 
           <p id="scd-status" class="status"></p>
           <button id="btn-close-scd" type="button" class="btn" style="width:100%;margin-top:6px;">Close</button>
         </div>
       </div>
+
       <!-- MODAL: WISHLIST / SHOWCASE CARD DETAIL -->
       <div id="wishlist-detail-modal" class="proposal-overlay hidden">
         <div class="proposal-card card-detail-modal">
@@ -1410,7 +1310,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=32"></script>
+  <script src="app.js?v=33"></script>
 </body>
 </html>
-
