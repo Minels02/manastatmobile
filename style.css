@@ -3980,3 +3980,82 @@ body.scanner-mode #app {
   min-width: 0;
   margin: 0;
 }
+/* ---- UPDATED LOGIN VIEW (LOTUSSTAT) ---- */
+.login-card {
+  max-width: 420px;
+  margin: 18px auto 0;
+  padding: 20px 16px;
+}
+
+.login-logo-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.login-logo-img {
+  width: 210px;
+  max-width: 80%;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.login-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 12px 0 8px;
+}
+
+.login-mode-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.login-mode-btn.active {
+  background: #2e86de;
+  color: #ffffff;
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.google-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #121620;
+  border: 1px solid #334155;
+  color: #f8fafc;
+}
+
+.google-btn:hover {
+  background: #1e2536;
+}
