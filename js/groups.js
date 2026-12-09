@@ -91,26 +91,37 @@ async function loadGroupInvitations() {
 
 window.respondGroupInvite = async function (inviteId, accept) {
   const inv = groupInvitations.find((i) => String(i.id) === String(inviteId));
-  if (!inv) return;
+  const grpName = inv?.group_name || "group";
 
   setStatus($("group-list-status"), accept ? "Joining group..." : "Declining invitation...");
+
   if (accept) {
-    const { error: memErr } = await sb
-      .from("group_members")
-      .insert({ group_id: inv.group_id, user_id: currentUser.id });
-    if (memErr && !String(memErr.message || "").toLowerCase().includes("duplicate")) {
-      setStatus($("group-list-status"), memErr.message, "err");
+    const { error } = await sb.rpc("accept_group_invitation", {
+      p_invitation_id: inviteId,
+    });
+    if (error) {
+      setStatus($("group-list-status"), error.message, "err");
+      alert(`Error joining group: ${error.message}`);
+      return;
+    }
+  } else {
+    const { error } = await sb
+      .from("group_invitations")
+      .update({ status: "declined" })
+      .eq("id", inviteId);
+    if (error) {
+      setStatus($("group-list-status"), error.message, "err");
       return;
     }
   }
 
-  await sb
-    .from("group_invitations")
-    .update({ status: accept ? "accepted" : "declined" })
-    .eq("id", inviteId);
-
-  setStatus($("group-list-status"), accept ? `Joined ${inv.group_name}!` : "Invitation declined.", "ok");
+  setStatus(
+    $("group-list-status"),
+    accept ? `Joined ${grpName}!` : "Invitation declined.",
+    "ok"
+  );
   await loadGroups();
+  if (typeof refreshNotifications === "function") await refreshNotifications();
 };
 
 async function loadGroups() {
