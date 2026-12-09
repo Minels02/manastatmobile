@@ -16,40 +16,89 @@
 <body>
   <div id="app">
     <!-- LOGIN -->
-    <section id="login-view" class="card">
-      <h1>LotusStat</h1>
-      <p class="muted">Sign in or create an account synced with the desktop app.</p>
-      <label for="email">Email</label>
-      <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
-      <label for="password">Password</label>
-      <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" />
+    <section id="login-view" class="card login-card">
+      <div class="login-logo-wrap">
+        <img src="logo-transparent.png" alt="LotusStat" class="login-logo-img" />
+      </div>
+      <p class="muted" style="text-align:center;margin-top:0;">
+        Sign in or create an account synced with LotusStat.
+      </p>
 
-      <div class="login-forgot-row">
-        <button id="btn-forgot-pw" type="button" class="btn-link-subtle">Forgot password?</button>
+      <div class="login-mode-tabs">
+        <button type="button" id="btn-auth-tab-signin" class="login-mode-btn active">Sign In</button>
+        <button type="button" id="btn-auth-tab-signup" class="login-mode-btn">Create Account</button>
       </div>
 
-      <div class="login-actions-row">
+      <!-- SIGN IN PANEL -->
+      <div id="auth-signin-panel">
+        <label for="email">Email</label>
+        <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
+
+        <label for="password">Password</label>
+        <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" />
+
+        <div class="login-forgot-row">
+          <button id="btn-forgot-pw" type="button" class="btn-link-subtle">Forgot password?</button>
+        </div>
+
         <button id="btn-login" type="button" class="btn primary">Sign In</button>
-        <button id="btn-signup" type="button" class="btn">Sign Up</button>
       </div>
+
+      <!-- SIGN UP PANEL -->
+      <div id="auth-signup-panel" class="hidden">
+        <div id="signup-form-step">
+          <label for="signup-nickname">Nickname</label>
+          <input id="signup-nickname" type="text" placeholder="e.g. Chatterfang99" autocomplete="username" />
+
+          <label for="signup-email">Email</label>
+          <input id="signup-email" type="email" placeholder="you@example.com" autocomplete="email" />
+
+          <label for="signup-password">Password</label>
+          <input id="signup-password" type="password" placeholder="At least 6 characters" autocomplete="new-password" />
+
+          <button id="btn-signup" type="button" class="btn primary">Create Account</button>
+        </div>
+
+        <div id="signup-otp-step" class="hidden">
+          <p class="muted" style="font-size:12px;margin-top:4px;">
+            We sent an 8-digit verification code to <strong id="signup-otp-email-lbl"></strong>.
+          </p>
+          <label for="signup-otp-code">8-Digit Code</label>
+          <input id="signup-otp-code" type="text" inputmode="numeric" placeholder="e.g. 12345678" autocomplete="one-time-code" />
+
+          <div class="login-actions-row">
+            <button id="btn-signup-otp-back" type="button" class="btn">Back</button>
+            <button id="btn-signup-otp-verify" type="button" class="btn primary">Verify</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-divider"><span>or</span></div>
+
+      <button id="btn-google-login" type="button" class="btn google-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.3 14.7 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </button>
 
       <p id="login-status" class="status"></p>
     </section>
 
-    <!-- MODAL: RESET PASSWORD (OTP) -->
+    <!-- MODAL: RESET PASSWORD (8-DIGIT OTP) -->
     <div id="reset-pw-modal" class="proposal-overlay hidden">
       <div class="proposal-card modal-scroll-card">
         <h2>Reset Password</h2>
         <p class="muted" style="margin-top:0;font-size:12px;">
-          Enter your email to receive a 6-digit verification code, then set your new password.
+          Enter your email to receive an 8-digit verification code, then set your new password.
         </p>
 
         <label for="reset-email">Email</label>
         <input id="reset-email" type="email" placeholder="you@example.com" autocomplete="email" />
-        <button id="btn-reset-send-code" type="button" class="btn" style="width:100%;">Send Verification Code</button>
+        <button id="btn-reset-send-code" type="button" class="btn" style="width:100%;">Send 8-Digit Code</button>
 
-        <label for="reset-code" style="margin-top:14px;">6-Digit Code</label>
-        <input id="reset-code" type="text" inputmode="numeric" placeholder="e.g. 123456" autocomplete="one-time-code" />
+        <label for="reset-code" style="margin-top:14px;">8-Digit Code</label>
+        <input id="reset-code" type="text" inputmode="numeric" placeholder="e.g. 12345678" autocomplete="one-time-code" />
 
         <label for="reset-new-password">New Password</label>
         <input id="reset-new-password" type="password" placeholder="At least 6 characters" autocomplete="new-password" />
@@ -62,7 +111,6 @@
         </div>
       </div>
     </div>
-
     <!-- MAIN APP -->
     <main id="main-view" class="hidden">
       <!-- TAB 1: DECKS -->
