@@ -8,7 +8,11 @@ function renderMyProfileCardsGrid() {
   if (myProfileCardsTab === "wishlist") {
     renderCardGridInto(flexGrid, myProfileWishlist, "No cards in your wishlist yet.");
   } else {
-    renderCardGridInto(flexGrid, myProfileShowcase.slice(0, 4), "No showcase cards yet (you can add them from the desktop app).");
+    renderCardGridInto(
+      flexGrid,
+      myProfileShowcase.slice(0, 4),
+      "No showcase cards yet (you can add them from the desktop app)."
+    );
   }
 }
 
@@ -164,7 +168,9 @@ async function loadProfile() {
   const pendingIncoming = friendRows.filter(
     (f) => f.status === "pending" && f.addressee_id === uid
   ).length;
+
   renderProfileFriendRequests(friendRows);
+
   const nickname = (profile.nickname || "").trim() || (currentUser.email || "Player").split("@")[0];
   $("profile-nickname").textContent = nickname;
   $("profile-email").textContent = currentUser.email || "";
@@ -211,6 +217,32 @@ async function loadProfile() {
   myProfileWishlist = wishlistCards;
   renderMyProfileCardsGrid();
 }
+
+// ---- SETTINGS MODAL ----
+$("btn-open-settings")?.addEventListener("click", () => {
+  $("settings-modal")?.classList.remove("hidden");
+});
+
+$("btn-close-settings")?.addEventListener("click", () => {
+  $("settings-modal")?.classList.add("hidden");
+});
+
+$("settings-modal")?.addEventListener("click", (e) => {
+  if (e.target === $("settings-modal")) {
+    $("settings-modal")?.classList.add("hidden");
+  }
+});
+
+$("btn-logout")?.addEventListener("click", () => {
+  $("settings-modal")?.classList.add("hidden");
+});
+
+// ---- DECKS KPI SHORTCUT (GO TO DECKS TAB) ----
+$("kpi-decks-card")?.addEventListener("click", () => {
+  const decksBtn = document.querySelector('.nav-btn[data-tab="tab-decks"]');
+  if (decksBtn) decksBtn.click();
+});
+
 // ---- NOTIFICATIONS CENTER & PROFILE DOT ----
 let cachedNotifFriends = [];
 let cachedNotifGroups = [];
@@ -395,12 +427,12 @@ async function openFriendsListModal() {
         ? `<span class="mini-avatar"><img src="${escapeHtml(fr.avatar_url)}" alt="" /></span>`
         : `<span class="mini-avatar">${escapeHtml(fr.nickname.slice(0, 1).toUpperCase())}</span>`;
       return `
-        <div class="friend-modal-row">
+        <div class="friend-modal-row" style="cursor:pointer;" onclick="openFriendPublicProfile('${escapeHtml(fr.id)}')">
           <div class="friend-modal-left">
             ${avatarHtml}
             <div class="lb-name">${escapeHtml(fr.nickname)}</div>
           </div>
-          <button type="button" class="btn small" onclick="openFriendPublicProfile('${escapeHtml(fr.id)}')">Visit</button>
+          <span class="deck-banner-arrow">›</span>
         </div>
       `;
     })
