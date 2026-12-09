@@ -1,9 +1,17 @@
 {
-  "name": "ManaStat Companion",
-  "short_name": "ManaStat",
+  "name": "LotusStat",
+  "short_name": "LotusStat",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#12151c",
   "theme_color": "#12151c",
-  "orientation": "portrait"
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
