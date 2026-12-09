@@ -670,6 +670,56 @@ $("btn-back-to-decks")?.addEventListener("click", () => {
   renderDecksList();
 });
 
+let deckToastTimer = null;
+function showDeckToast(msg) {
+  let el = document.getElementById("deck-bottom-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "deck-bottom-toast";
+    el.className = "bottom-toast hidden";
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(deckToastTimer);
+  deckToastTimer = setTimeout(() => el.classList.add("hidden"), 5000);
+}
+
+$("btn-share-deck")?.addEventListener("click", async () => {
+  if (!selectedDeckId) return;
+  const deck = myDecks.find((d) => String(d.id) === String(selectedDeckId));
+  if (!deck) return;
+
+  const { error } = await sb
+    .from("decks")
+    .update({ share_enabled: true })
+    .eq("id", deck.id)
+    .eq("owner_id", currentUser.id);
+
+  if (error) {
+    alert(`Unable to enable share link: ${error.message}`);
+    return;
+  }
+  deck.share_enabled = true;
+  const shareUrl = `https://www.lotusstat.com/deck/${deck.id}`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: deck.name || "LotusStat Deck", url: shareUrl });
+      return;
+    } catch {
+      // user cancelled or share unavailable -> fallback to clipboard
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    showDeckToast("Share link copied!");
+  } catch {
+    prompt("Copy share link:", shareUrl);
+  }
+});
+
 $("btn-delete-deck")?.addEventListener("click", async () => {
   if (!selectedDeckId) return;
   const deck = myDecks.find((d) => String(d.id) === String(selectedDeckId));
@@ -701,7 +751,7 @@ $("btn-delete-deck")?.addEventListener("click", async () => {
 async function loadDeckHistory(deckId) {
   const { data, error } = await sb
     .from("deck_history")
-    .select("id, played_on, match, win, created_at")
+    .select("id, played_on, match, win, notes, created_at")
     .eq("deck_id", deckId)
     .order("played_on", { ascending: true });
 
@@ -997,6 +1047,15 @@ window.shiftDeckCalMonth = function (delta) {
   renderDeckHistoryList();
 };
 
+window.goToTodayDeckCal = function () {
+  const now = new Date();
+  deckCalYear = now.getFullYear();
+  deckCalMonth = now.getMonth();
+  deckCalSelectedDay = now.toISOString().slice(0, 10);
+  if ($("deck-date")) $("deck-date").value = deckCalSelectedDay;
+  renderDeckHistoryList();
+};
+
 window.selectDeckCalDay = function (ymd) {
   deckCalSelectedDay = ymd;
   if ($("deck-date")) $("deck-date").value = ymd;
@@ -1062,9 +1121,13 @@ function renderDeckHistoryList() {
         const m = Math.max(0, Number(r.match || 0));
         const w = Math.max(0, Math.min(Number(r.win || 0), m));
         const wr = m > 0 ? Math.round((w / m) * 100) : 0;
+        const noteHtml = r.notes ? `<div class="history-notes">${escapeHtml(r.notes)}</div>` : "";
         return `
           <div class="history-row">
-            <div class="history-score">${w}W / ${m}M (${wr}%)</div>
+            <div style="min-width:0;flex:1;">
+              <div class="history-score">${w}W / ${m}M (${wr}%)</div>
+              ${noteHtml}
+            </div>
             <button type="button" class="history-del-btn" onclick="deleteDeckHistoryEntry('${escapeHtml(r.id)}')">Delete</button>
           </div>
         `;
@@ -1076,7 +1139,10 @@ function renderDeckHistoryList() {
     <div class="ms-cal-header">
       <button type="button" class="ms-cal-nav-btn" onclick="shiftDeckCalMonth(-1)">‹</button>
       <span class="ms-cal-month-label">${escapeHtml(monthLabel)}</span>
-      <button type="button" class="ms-cal-nav-btn" onclick="shiftDeckCalMonth(1)">›</button>
+      <div class="ms-cal-right-btns">
+        <button type="button" class="ms-cal-today-btn" onclick="goToTodayDeckCal()">Today</button>
+        <button type="button" class="ms-cal-nav-btn" onclick="shiftDeckCalMonth(1)">›</button>
+      </div>
     </div>
     <div class="ms-cal-weekdays">
       <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
@@ -1102,59 +1168,59 @@ window.deleteDeckHistoryEntry = async function (entryId) {
   await loadDeckHistory(selectedDeckId);
 };
 
+function openLogSessionModal() {
+  if (!selectedDeckId) return;
+  if ($("deck-matches")) $("deck-matches").value = "1";
+  if ($("deck-wins")) {
+    $("deck-wins").value = "0";
+    $("deck-wins").max = "1";
+  }
+  if ($("deck-date")) $("deck-date").value = new Date().toISOString().slice(0, 10);
+  if ($("deck-session-notes")) $("deck-session-notes").value = "";
+  setStatus($("log-session-status"), "");
+  $("log-session-modal")?.classList.remove("hidden");
+}
+
+$("btn-open-log-session")?.addEventListener("click", openLogSessionModal);
+$("btn-open-log-session-tab")?.addEventListener("click", openLogSessionModal);
+$("btn-cancel-log-session")?.addEventListener("click", () => {
+  $("log-session-modal")?.classList.add("hidden");
+});
+
+$("deck-matches")?.addEventListener("input", () => {
+  const m = Math.max(1, parseInt($("deck-matches").value || "1", 10));
+  if ($("deck-wins")) {
+    $("deck-wins").max = String(m);
+    if (parseInt($("deck-wins").value || "0", 10) > m) {
+      $("deck-wins").value = String(m);
+    }
+  }
+});
+
 $("btn-save-deck-match")?.addEventListener("click", async () => {
-  const matches = Math.max(1, parseInt($("deck-matches").value || "1", 10));
-  const wins = Math.max(0, Math.min(parseInt($("deck-wins").value || "0", 10), matches));
-  const playedOn = $("deck-date").value || new Date().toISOString().slice(0, 10);
+  const matches = Math.max(1, parseInt($("deck-matches")?.value || "1", 10));
+  const wins = Math.max(0, Math.min(parseInt($("deck-wins")?.value || "0", 10), matches));
+  const playedOn = $("deck-date")?.value || new Date().toISOString().slice(0, 10);
+  const notes = ($("deck-session-notes")?.value || "").trim() || null;
 
   if (!selectedDeckId) {
-    setStatus($("deck-status"), "Select a deck first.", "err");
+    setStatus($("log-session-status"), "Select a deck first.", "err");
     return;
   }
 
-  setStatus($("deck-status"), "Saving...");
+  setStatus($("log-session-status"), "Saving...");
 
-  const sameDayRows = currentDeckHistory.filter(
-    (r) => String(r.played_on || "").slice(0, 10) === playedOn
-  );
-
-  let saveError = null;
-  if (sameDayRows.length > 0) {
-    const primary = sameDayRows[0];
-    const existingM = sameDayRows.reduce((s, r) => s + Math.max(0, Number(r.match || 0)), 0);
-    const existingW = sameDayRows.reduce(
-      (s, r) => s + Math.max(0, Math.min(Number(r.win || 0), Number(r.match || 0))),
-      0
-    );
-
-    const { error } = await sb
-      .from("deck_history")
-      .update({
-        match: existingM + matches,
-        win: existingW + wins,
-      })
-      .eq("id", primary.id);
-    saveError = error;
-
-    if (!saveError && sameDayRows.length > 1) {
-      const extraIds = sameDayRows.slice(1).map((r) => r.id).filter(Boolean);
-      if (extraIds.length) {
-        await sb.from("deck_history").delete().in("id", extraIds);
-      }
-    }
-  } else {
-    const { error } = await sb.from("deck_history").insert({
-      deck_id: selectedDeckId,
-      user_id: currentUser.id,
-      played_on: playedOn,
-      match: matches,
-      win: wins,
-    });
-    saveError = error;
-  }
+  const { error: saveError } = await sb.from("deck_history").insert({
+    deck_id: selectedDeckId,
+    user_id: currentUser.id,
+    played_on: playedOn,
+    match: matches,
+    win: wins,
+    notes,
+  });
 
   if (saveError) {
-    setStatus($("deck-status"), saveError.message, "err");
+    setStatus($("log-session-status"), saveError.message, "err");
     return;
   }
 
@@ -1165,12 +1231,8 @@ $("btn-save-deck-match")?.addEventListener("click", async () => {
     await sb.from("decks").update({ changelog_json: currentDeckChangelog }).eq("id", selectedDeckId);
   }
 
-  $("deck-wins").value = "0";
-  setStatus(
-    $("deck-status"),
-    sameDayRows.length > 0 ? "Daily session updated!" : "Match saved!",
-    "ok"
-  );
+  $("log-session-modal")?.classList.add("hidden");
+  showDeckToast("Session added!");
   await loadDeckHistory(selectedDeckId);
 });
 
