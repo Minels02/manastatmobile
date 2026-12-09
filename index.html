@@ -1180,6 +1180,16 @@
 
       <!-- TAB 6: PLAYER PROFILE -->
       <section id="tab-profile" class="tab-panel">
+        <div class="decks-list-header" style="margin-bottom: 10px;">
+          <h2>Profile</h2>
+          <button id="btn-open-notifs" type="button" class="notif-bell-btn" aria-label="Notifications">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span id="notif-bell-badge" class="notif-bell-badge hidden">0</span>
+          </button>
+        </div>
         <div class="card profile-hero-card">
           <div class="profile-header">
             <div id="profile-avatar" class="profile-avatar">?</div>
@@ -1213,6 +1223,11 @@
             <div class="kpi-label">Friends</div>
             <div id="kpi-friends" class="kpi-value">0</div>
             <div id="kpi-friends-sub" class="kpi-sub">Connected</div>
+            <div id="kpi-friends-card" class="kpi-card kpi-card-clickable">
+              <div class="kpi-label">Friends</div>
+              <div id="kpi-friends" class="kpi-value">0</div>
+              <div id="kpi-friends-sub" class="kpi-sub">Connected</div>
+            </div>
           </div>
         </div>
 
@@ -1374,8 +1389,34 @@
             <circle cx="12" cy="7" r="4"></circle>
           </svg>
           <span>Profile</span>
+          <span id="nav-profile-dot" class="notif-dot hidden"></span>
         </button>
       </nav>
+      <!-- MODAL: NOTIFICATIONS -->
+      <div id="notifications-modal" class="proposal-overlay hidden">
+        <div class="proposal-card" style="max-height: 80vh; overflow-y: auto;">
+          <div class="decks-list-header" style="margin-bottom: 12px;">
+            <h3 style="margin: 0;">Notifications</h3>
+            <button id="btn-close-notifs" type="button" class="btn small">✕</button>
+          </div>
+          <div id="notifications-modal-body">
+            <p class="muted">Loading notifications...</p>
+          </div>
+        </div>
+      </div>
+      
+      <!-- MODAL: FRIENDS LIST -->
+      <div id="friends-list-modal" class="proposal-overlay hidden">
+        <div class="proposal-card" style="max-height: 80vh; overflow-y: auto;">
+          <div class="decks-list-header" style="margin-bottom: 12px;">
+            <h3 id="friends-modal-title" style="margin: 0;">My Friends</h3>
+            <button id="btn-close-friends-modal" type="button" class="btn small">✕</button>
+          </div>
+          <div id="friends-modal-list">
+            <p class="muted">Loading friends...</p>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 
