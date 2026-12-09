@@ -541,7 +541,10 @@ async function switchToBottomTab(btn, explicitDir = 0) {
 }
 
 document.querySelectorAll(".nav-btn").forEach((btn) => {
-  btn.addEventListener("click", () => switchToBottomTab(btn, 0));
+  btn.addEventListener("click", () => {
+    switchToBottomTab(btn, 0);
+    if (typeof refreshNotifications === "function") refreshNotifications();
+  });
 });
 
 // Fluid real-time drag-to-swipe left/right between bottom tabs
@@ -918,6 +921,7 @@ async function onAuthenticated() {
   if (typeof loadUserCollection === "function") tasks.push(loadUserCollection());
   if (typeof loadProfile === "function") tasks.push(loadProfile());
   if (typeof updateScanQueueBadge === "function") updateScanQueueBadge();
+  if (typeof refreshNotifications === "function") tasks.push(refreshNotifications());
   await Promise.all(tasks);
 }
 
