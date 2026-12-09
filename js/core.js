@@ -1010,6 +1010,4 @@ async function resolveDeckArtwork(deck) {
   }
   return "";
 }
-```[cite: 11]
 
-Scrivimi **"avanti"** e ti mando **`js/decks.js`** completo (poi **`js/groups.js`**).
