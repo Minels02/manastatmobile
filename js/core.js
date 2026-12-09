@@ -669,7 +669,26 @@ function handleSwipeEnd(e) {
 document.addEventListener("touchend", handleSwipeEnd, { passive: true });
 document.addEventListener("touchcancel", handleSwipeEnd, { passive: true });
 
-// Login, Sign Up & Password Reset (OTP)
+// Login, Sign Up (Nickname + 8-digit OTP), Google OAuth & Password Reset
+let pendingSignupEmail = "";
+let pendingSignupNick = "";
+
+function setAuthTab(mode) {
+  const isSignUp = mode === "signup";
+  $("btn-auth-tab-signin")?.classList.toggle("active", !isSignUp);
+  $("btn-auth-tab-signup")?.classList.toggle("active", isSignUp);
+  $("auth-signin-panel")?.classList.toggle("hidden", isSignUp);
+  $("auth-signup-panel")?.classList.toggle("hidden", !isSignUp);
+  if (!isSignUp) {
+    $("signup-form-step")?.classList.remove("hidden");
+    $("signup-otp-step")?.classList.add("hidden");
+  }
+  setStatus($("login-status"), "");
+}
+
+$("btn-auth-tab-signin")?.addEventListener("click", () => setAuthTab("signin"));
+$("btn-auth-tab-signup")?.addEventListener("click", () => setAuthTab("signup"));
+
 async function handleLogin() {
   const email = ($("email")?.value || "").trim().toLowerCase();
   const password = $("password")?.value || "";
@@ -692,17 +711,21 @@ async function handleLogin() {
 }
 
 $("btn-login")?.addEventListener("click", handleLogin);
-
 $("password")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") handleLogin();
 });
-
 $("email")?.addEventListener("input", () => setStatus($("login-status"), ""));
 $("password")?.addEventListener("input", () => setStatus($("login-status"), ""));
 
 $("btn-signup")?.addEventListener("click", async () => {
-  const email = ($("email")?.value || "").trim().toLowerCase();
-  const password = $("password")?.value || "";
+  const nickname = ($("signup-nickname")?.value || "").trim();
+  const email = ($("signup-email")?.value || "").trim().toLowerCase();
+  const password = $("signup-password")?.value || "";
+
+  if (!nickname) {
+    setStatus($("login-status"), "Please choose a nickname.", "err");
+    return;
+  }
   if (!email || !password) {
     setStatus($("login-status"), "Please enter both email and password.", "err");
     return;
@@ -713,7 +736,11 @@ $("btn-signup")?.addEventListener("click", async () => {
   }
 
   setStatus($("login-status"), "Creating account...");
-  const { data, error } = await sb.auth.signUp({ email, password });
+  const { data, error } = await sb.auth.signUp({
+    email,
+    password,
+    options: { data: { nickname } },
+  });
   if (error) {
     setStatus($("login-status"), `Registration error: ${error.message}`, "err");
     return;
@@ -721,17 +748,68 @@ $("btn-signup")?.addEventListener("click", async () => {
 
   if (data?.session && data?.user) {
     currentUser = data.user;
+    await sb.from("profiles").upsert({ id: currentUser.id, nickname }, { onConflict: "id" });
     await onAuthenticated();
   } else {
-    setStatus(
-      $("login-status"),
-      "Account created! Check your email to confirm your account, then sign in.",
-      "ok"
-    );
+    pendingSignupEmail = email;
+    pendingSignupNick = nickname;
+    if ($("signup-otp-email-lbl")) $("signup-otp-email-lbl").textContent = email;
+    if ($("signup-otp-code")) $("signup-otp-code").value = "";
+    $("signup-form-step")?.classList.add("hidden");
+    $("signup-otp-step")?.classList.remove("hidden");
+    setStatus($("login-status"), "Enter the 8-digit code sent to your email.", "ok");
+    $("signup-otp-code")?.focus();
   }
 });
 
-// Forgot Password Modal (OTP flow matching Desktop)
+$("btn-signup-otp-back")?.addEventListener("click", () => {
+  $("signup-otp-step")?.classList.add("hidden");
+  $("signup-form-step")?.classList.remove("hidden");
+  setStatus($("login-status"), "");
+});
+
+$("btn-signup-otp-verify")?.addEventListener("click", async () => {
+  const token = ($("signup-otp-code")?.value || "").trim();
+  if (!pendingSignupEmail || !token) {
+    setStatus($("login-status"), "Please enter the 8-digit verification code.", "err");
+    return;
+  }
+
+  setStatus($("login-status"), "Verifying code...");
+  const { data, error } = await sb.auth.verifyOtp({
+    email: pendingSignupEmail,
+    token,
+    type: "signup",
+  });
+  if (error) {
+    setStatus($("login-status"), `Invalid or expired code: ${error.message}`, "err");
+    return;
+  }
+
+  if (data?.user) {
+    currentUser = data.user;
+    if (pendingSignupNick) {
+      await sb
+        .from("profiles")
+        .upsert({ id: currentUser.id, nickname: pendingSignupNick }, { onConflict: "id" });
+    }
+    await onAuthenticated();
+  }
+});
+
+$("btn-google-login")?.addEventListener("click", async () => {
+  setStatus($("login-status"), "Redirecting to Google...");
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo },
+  });
+  if (error) {
+    setStatus($("login-status"), error.message, "err");
+  }
+});
+
+// Forgot Password Modal (8-digit OTP)
 $("btn-forgot-pw")?.addEventListener("click", () => {
   const curEmail = ($("email")?.value || "").trim().toLowerCase();
   if ($("reset-email")) $("reset-email").value = curEmail;
@@ -755,7 +833,7 @@ $("btn-reset-send-code")?.addEventListener("click", async () => {
 
   const btn = $("btn-reset-send-code");
   if (btn) btn.disabled = true;
-  setStatus($("reset-pw-status"), "Sending verification code...");
+  setStatus($("reset-pw-status"), "Sending 8-digit code...");
 
   try {
     const { error } = await sb.auth.resetPasswordForEmail(email);
@@ -776,7 +854,7 @@ $("btn-reset-confirm")?.addEventListener("click", async () => {
   const newPassword = $("reset-new-password")?.value || "";
 
   if (!email || !token || !newPassword) {
-    setStatus($("reset-pw-status"), "Please fill in email, code, and new password.", "err");
+    setStatus($("reset-pw-status"), "Please fill in email, 8-digit code, and new password.", "err");
     return;
   }
   if (newPassword.length < 6) {
