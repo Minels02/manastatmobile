@@ -4059,3 +4059,76 @@ body.scanner-mode #app {
 .google-btn:hover {
   background: #1e2536;
 }
+/* ---- DECK HERO ACTIONS, NOTES & BOTTOM TOAST ---- */
+.deck-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.deck-share-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.deck-log-btn {
+  background: #2e86de;
+  color: #ffffff;
+  border: 1px solid #3b82f6;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ms-cal-right-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-cal-today-btn {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  border-radius: 7px;
+  height: 30px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.history-notes {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 3px;
+  font-style: italic;
+  word-break: break-word;
+}
+
+.bottom-toast {
+  position: fixed;
+  bottom: calc(var(--nav-height) + var(--safe-bottom) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 150;
+  background: #14532d;
+  color: #f0fdf4;
+  border: 1px solid #22c55e;
+  padding: 9px 18px;
+  border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
