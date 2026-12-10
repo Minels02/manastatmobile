@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=38" />
+  <link rel="stylesheet" href="style.css?v=39" />
 </head>
 <body>
   <div id="app">
@@ -496,46 +496,99 @@
           <div class="detail-header">
             <button id="btn-back-to-groups" class="btn back-btn">← All Groups</button>
             <div class="group-header-actions">
-              <button id="btn-rename-group" type="button" class="group-action-btn hidden">Rename</button>
               <button id="btn-leave-group" type="button" class="deck-delete-btn">Leave</button>
             </div>
           </div>
 
-          <div class="card group-hero-card">
-            <div class="group-hero-top">
-              <h2 id="group-detail-title" style="margin:0;">Group</h2>
-              <span id="group-detail-role" class="badge">Member</span>
+          <!-- HERO BANNER (TAP TITLE TO EDIT NAME & BANNER) -->
+          <div id="group-detail-hero" class="grp-m-hero">
+            <img id="group-hero-bg-img" src="" alt="" class="grp-m-hero-bg hidden" />
+            <div id="group-hero-overlay" class="grp-m-hero-overlay"></div>
+            <div class="grp-m-hero-content">
+              <div class="group-hero-top">
+                <button id="btn-edit-group-title" type="button" class="grp-m-title-btn" title="Edit group name and banner">
+                  <span id="group-detail-title">Group</span>
+                  <span class="grp-m-edit-pencil">✎</span>
+                </button>
+                <span id="group-detail-role" class="badge">Member</span>
+              </div>
+              <div class="grp-m-hero-members">
+                <div id="group-avatar-stack" class="grp-m-avatar-stack"></div>
+                <div id="group-detail-meta" class="grp-m-hero-sub"></div>
+              </div>
             </div>
-            <div id="group-detail-meta" class="muted" style="margin-top:4px;font-size:12px;"></div>
+          </div>
+
+          <!-- 4 NEUTRAL KPIS -->
+          <div class="grp-m-kpi-grid">
+            <div class="grp-m-kpi-box">
+              <div class="grp-m-kpi-lbl">Matches</div>
+              <div id="grp-kpi-matches" class="grp-m-kpi-val">0</div>
+            </div>
+            <div class="grp-m-kpi-box">
+              <div class="grp-m-kpi-lbl">Members</div>
+              <div id="grp-kpi-members" class="grp-m-kpi-val">0</div>
+            </div>
+            <div class="grp-m-kpi-box">
+              <div class="grp-m-kpi-lbl">Top Player</div>
+              <div id="grp-kpi-top-player" class="grp-m-kpi-val small">—</div>
+            </div>
+            <div class="grp-m-kpi-box">
+              <div class="grp-m-kpi-lbl">Top Deck</div>
+              <div id="grp-kpi-top-deck" class="grp-m-kpi-val small">—</div>
+            </div>
+          </div>
+
+          <!-- GLOBAL FILTERS (ALL PODS LEFT OF ALL FORMATS, NO ICON) -->
+          <div class="grp-m-filters-row">
+            <select id="group-pods-filter" class="grp-m-select hidden" aria-label="Filter by pod size">
+              <option value="ALL">All pods</option>
+              <option value="2">2 players (1v1)</option>
+              <option value="3">3 players</option>
+              <option value="4">4 players</option>
+              <option value="5">5 players</option>
+            </select>
+            <select id="group-format-filter" class="grp-m-select" aria-label="Filter by format">
+              <option value="ALL">All Formats</option>
+            </select>
           </div>
 
           <!-- GROUP SUB-TABS -->
-          <div class="group-subtabs" role="tablist">
+          <div class="group-subtabs cols-5" role="tablist">
             <button type="button" class="group-subtab-btn active" data-gsubtab="group-sub-stats">Stats</button>
-            <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-match">New Match</button>
+            <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-history">History</button>
+            <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-match">Match</button>
             <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-decks">Decks</button>
             <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-members">Members</button>
           </div>
 
-          <!-- SUB-TAB 1: LEADERBOARDS & MATCH HISTORY -->
+          <!-- SUB-TAB 1: LEADERBOARDS -->
           <div id="group-sub-stats" class="group-subpanel active">
             <div class="card">
-              <h3>Player Leaderboard</h3>
-              <div id="group-player-lb" class="lb-list"></div>
+              <div class="grp-m-panel-head">
+                <h3>Player Leaderboard</h3>
+                <span id="grp-lb-player-fmt" class="grp-m-fmt-pill hidden"></span>
+              </div>
+              <div id="group-player-lb" class="lb-list grp-m-lb-scroll"></div>
             </div>
 
             <div class="card">
-              <h3>Deck Leaderboard</h3>
-              <div id="group-deck-lb" class="lb-list"></div>
-            </div>
-
-            <div class="card">
-              <h3>Match History</h3>
-              <div id="group-matches-list" class="group-matches-list"></div>
+              <div class="grp-m-panel-head">
+                <h3>Deck Leaderboard</h3>
+                <span id="grp-lb-deck-fmt" class="grp-m-fmt-pill hidden"></span>
+              </div>
+              <div id="group-deck-lb" class="lb-list grp-m-lb-scroll"></div>
             </div>
           </div>
 
-          <!-- SUB-TAB 2: LOG NEW MATCH -->
+          <!-- SUB-TAB 2: MATCH HISTORY CALENDAR -->
+          <div id="group-sub-history" class="group-subpanel hidden">
+            <div class="card">
+              <div id="group-matches-list"></div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 3: LOG NEW MATCH -->
           <div id="group-sub-match" class="group-subpanel hidden">
             <div class="card">
               <h3>Log Group Match</h3>
@@ -552,7 +605,7 @@
             </div>
           </div>
 
-          <!-- SUB-TAB 3: GROUP DECKS -->
+          <!-- SUB-TAB 4: GROUP DECKS -->
           <div id="group-sub-decks" class="group-subpanel hidden">
             <div class="card">
               <h3>Add Deck to Group</h3>
@@ -578,7 +631,7 @@
             </div>
           </div>
 
-          <!-- SUB-TAB 4: MEMBERS & INVITE -->
+          <!-- SUB-TAB 5: MEMBERS & INVITE -->
           <div id="group-sub-members" class="group-subpanel hidden">
             <div class="card">
               <h3>Invite Player</h3>
@@ -614,8 +667,58 @@
             </div>
           </div>
         </div>
-      </section>
 
+        <!-- MODAL: GROUP SETTINGS (NAME + CUSTOM BANNER & BAND CROP) -->
+        <div id="group-settings-modal" class="proposal-overlay hidden">
+          <div class="proposal-card modal-scroll-card">
+            <div class="decks-list-header" style="margin-bottom:10px;">
+              <h2 style="margin:0;">Group Settings</h2>
+              <button id="btn-grp-set-close" type="button" class="btn small">✕</button>
+            </div>
+
+            <label for="grp-set-name">Group Name</label>
+            <input id="grp-set-name" type="text" placeholder="Group name" autocomplete="off" />
+            <p id="grp-set-name-hint" class="muted hidden" style="font-size:11px;margin:4px 0 0;">
+              Only the group owner can rename the group.
+            </p>
+
+            <div class="decks-list-header" style="margin-top:14px;margin-bottom:6px;">
+              <label style="margin:0;">Group Banner</label>
+              <div style="display:flex;gap:6px;">
+                <input id="grp-set-banner-file" type="file" accept="image/*" class="hidden" />
+                <button id="btn-grp-set-upload" type="button" class="btn small">Upload Image</button>
+                <button id="btn-grp-set-remove" type="button" class="deck-delete-btn hidden">Remove</button>
+              </div>
+            </div>
+
+            <div id="grp-set-empty-drop" class="grp-m-empty-drop">
+              Tap to choose a banner image from your device
+            </div>
+
+            <div id="grp-set-crop-section" class="hidden">
+              <div id="grp-set-crop-wrap" class="grp-m-crop-preview">
+                <img id="grp-set-crop-img" src="" alt="" class="grp-m-crop-img" draggable="false" />
+                <div class="grp-m-crop-fade"></div>
+                <div class="grp-m-crop-sample">
+                  <strong id="grp-set-crop-sample-name">Group</strong>
+                  <span>Drag up/down to frame banner</span>
+                </div>
+              </div>
+              <div class="grp-m-crop-slider-row">
+                <span class="muted" style="font-size:11px;">Vertical band</span>
+                <input id="grp-set-offset-range" type="range" min="0" max="100" value="50" />
+                <span id="grp-set-offset-val" class="muted" style="font-size:11px;min-width:30px;text-align:right;">50%</span>
+              </div>
+            </div>
+
+            <p id="grp-set-status" class="status"></p>
+            <div class="proposal-actions">
+              <button id="btn-grp-set-cancel" type="button" class="btn">Cancel</button>
+              <button id="btn-grp-set-save" type="button" class="btn primary">Save Changes</button>
+            </div>
+          </div>
+        </div>
+      </section>
       <!-- TAB 3: SEARCH (INSTAGRAM-STYLE PLAYERS & PUBLIC DECKS) -->
       <section id="tab-search" class="tab-panel">
         <div id="search-main-view" class="card">
