@@ -2504,7 +2504,7 @@ function parseDecklistText(rawText) {
   let skipSection = false;
 
   const sectionRx =
-    /^(commander|deck|mainboard|main|sideboard|maybeboard|considering|companion|creatures?|planeswalkers?|instants?|sorceries|sorcery|artifacts?|enchantments?|battles?|lands?|other|about)\b/i;
+    /^(commander|comandante|deck|mainboard|main|sideboard|maybeboard|considering|companion|creatures?|planeswalkers?|instants?|sorceries|sorcery|artifacts?|enchantments?|battles?|lands?|other|about)s?(?:\s*\(\d+\))?:?$/i;
 
   for (const rawLine of lines) {
     let line = rawLine.trim();
@@ -2516,7 +2516,7 @@ function parseDecklistText(rawText) {
 
     if (!/^\d/.test(line) && sectionRx.test(line)) {
       const lower = line.toLowerCase();
-      inCommander = lower.startsWith("commander");
+      inCommander = lower.startsWith("commander") || lower.startsWith("comandante");
       skipSection =
         lower.startsWith("sideboard") ||
         lower.startsWith("maybeboard") ||
@@ -2526,18 +2526,69 @@ function parseDecklistText(rawText) {
     if (skipSection) continue;
 
     let isFoil = false;
+    let finish = "nonfoil"; // nonfoil | foil | etched
+    let isProxy = false;
     let isCommander = inCommander;
 
-    if (/\*f\*|\(foil\)|\[foil\]/i.test(line)) {
-      isFoil = true;
-      line = line.replace(/\*f\*|\(foil\)|\[foil\]/gi, "").trim();
-    }
-    if (/\*cmdr\*|\(commander\)|#commander\b/i.test(line)) {
+    line = line.replace(/\^[^^]+\^/g, " ").trim();
+
+    if (
+      /\*(?:cmdr|commander)\*|\((?:cmdr|commander)\)|\[(?:cmdr|commander)(?:\{[^}]*\})?\]|#commander\b/i.test(
+        line
+      )
+    ) {
       isCommander = true;
-      line = line.replace(/\*cmdr\*|\(commander\)|#commander\b/gi, "").trim();
+      line = line
+        .replace(
+          /\*(?:cmdr|commander)\*|\((?:cmdr|commander)\)|\[(?:cmdr|commander)(?:\{[^}]*\})?\]|#commander\b/gi,
+          " "
+        )
+        .trim();
     }
 
-    line = line.replace(/\s+#\S+/g, "").replace(/\^[^^]+\^/g, "").trim();
+    if (/\*(?:p|proxy)\*|\((?:p|proxy)\)|\[(?:p|proxy)\]|#proxy\b/i.test(line)) {
+      isProxy = true;
+      line = line
+        .replace(/\*(?:p|proxy)\*|\((?:p|proxy)\)|\[(?:p|proxy)\]|#proxy\b/gi, " ")
+        .trim();
+    }
+
+    if (
+      /\*(?:e|ef|fe|etched)\*|\((?:e|ef|fe|etched)\)|\[(?:e|ef|fe|etched)\]|<(?:e|ef|fe|etched)>/i.test(
+        line
+      )
+    ) {
+      isFoil = true;
+      finish = "etched";
+      line = line
+        .replace(
+          /\*(?:e|ef|fe|etched)\*|\((?:e|ef|fe|etched)\)|\[(?:e|ef|fe|etched)\]|<(?:e|ef|fe|etched)>/gi,
+          " "
+        )
+        .trim();
+    }
+
+    if (
+      /\*(?:f|foil|sf|hf|cf|gf|rf|tf)\*|\((?:f|foil)\)|\[(?:f|foil)\]|<(?:f|foil)>/i.test(line)
+    ) {
+      isFoil = true;
+      if (finish === "nonfoil") finish = "foil";
+      line = line
+        .replace(
+          /\*(?:f|foil|sf|hf|cf|gf|rf|tf)\*|\((?:f|foil)\)|\[(?:f|foil)\]|<(?:f|foil)>/gi,
+          " "
+        )
+        .trim();
+    }
+
+    line = line.replace(/\s*\*[A-Z0-9]{1,8}\*\s*/gi, " ").trim();
+    line = line.replace(/\s+#!?[^\s]+/g, "").trim();
+
+    if (/\([A-Za-z0-9]{3,6}\)/.test(line)) {
+      line = line.replace(/\s*\[[^\]]+\]/g, "").trim();
+    } else {
+      line = line.replace(/\s*\[(?:[^\]]*[,{}\s][^\]]*|[^\]]{7,})\]/g, "").trim();
+    }
 
     let qty = 1;
     const qtyMatch = line.match(/^(\d+)\s*x?\s+(.+)$/i);
@@ -2548,23 +2599,52 @@ function parseDecklistText(rawText) {
 
     let setCode = "";
     let collectorNumber = "";
-    const setNumMatch = line.match(/^(.+?)\s*\(([a-z0-9]{2,6})\)\s*#?([a-z0-9\-★†]+)?\s*$/i);
+    const setNumMatch = line.match(
+      /^(.+?)\s*(?:\(([A-Za-z0-9]{3,6})\)|\[([A-Za-z0-9]{3,6})\])(?:\s+#?([A-Za-z0-9\-★†]+))?(?:\s+(f|foil|e|ef|fe|etched))?\s*$/i
+    );
     if (setNumMatch) {
       line = setNumMatch[1].trim();
-      setCode = setNumMatch[2].toLowerCase();
-      collectorNumber = (setNumMatch[3] || "").trim();
+      setCode = (setNumMatch[2] || setNumMatch[3] || "").toLowerCase();
+      const rawNum = (setNumMatch[4] || "").trim();
+      const trailingFinish = (setNumMatch[5] || "").toLowerCase();
+
+      if (rawNum && !trailingFinish && /^(f|foil|e|ef|fe|etched)$/i.test(rawNum)) {
+        const tf = rawNum.toLowerCase();
+        isFoil = true;
+        finish = tf === "e" || tf === "ef" || tf === "fe" || tf === "etched" ? "etched" : "foil";
+      } else {
+        collectorNumber = rawNum;
+        if (trailingFinish) {
+          isFoil = true;
+          finish =
+            trailingFinish === "e" ||
+            trailingFinish === "ef" ||
+            trailingFinish === "fe" ||
+            trailingFinish === "etched"
+              ? "etched"
+              : "foil";
+        }
+      }
     }
 
-    // Converte "/" singolo (es. "Walk-In Closet / Forgotten Cellar") in " // " per Scryfall
-    const name = line.replace(/\s*\/+\s*/g, " // ").trim();
+    const name = line.replace(/\s*\/+\s*/g, " // ").replace(/\s{2,}/g, " ").trim();
     if (!name) continue;
 
-    parsed.push({ qty, name, setCode, collectorNumber, isFoil, isCommander });
+    parsed.push({
+      qty,
+      name,
+      setCode,
+      collectorNumber,
+      isFoil,
+      finish,
+      isProxy,
+      isCommander,
+    });
   }
 
   const merged = new Map();
   for (const item of parsed) {
-    const key = `${item.name.toLowerCase()}|${item.setCode}|${item.collectorNumber}|${item.isFoil ? 1 : 0}|${item.isCommander ? 1 : 0}`;
+    const key = `${item.name.toLowerCase()}|${item.setCode}|${item.collectorNumber}|${item.finish}|${item.isProxy ? 1 : 0}|${item.isCommander ? 1 : 0}`;
     if (merged.has(key)) {
       merged.get(key).qty += item.qty;
     } else {
@@ -2573,7 +2653,6 @@ function parseDecklistText(rawText) {
   }
   return Array.from(merged.values());
 }
-
 function registerScryfallCardInImportMaps(sc, bySetNum, byName, extraAlias = "") {
   if (!sc) return;
   const scSet = String(sc.set || "").toLowerCase();
@@ -2803,10 +2882,11 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
         set_name: sc.set_name || "",
         collector_number: sc.collector_number || it.collectorNumber || "",
         foil: Boolean(it.isFoil),
+        finish: it.finish || (it.isFoil ? "foil" : "nonfoil"),
         price_eur: extractScryfallEurPrice(sc, Boolean(it.isFoil)),
         quantity: it.isCommander ? 1 : it.qty,
         is_commander: Boolean(isCmdFmt && it.isCommander),
-        is_proxy: false,
+        is_proxy: Boolean(it.isProxy),
         tags: [],
       };
     };
