@@ -2046,7 +2046,9 @@ $("btn-save-commanders")?.addEventListener("click", async () => {
     const setLower = String(sc.set || "").trim().toLowerCase();
 
     const existing = currentDeckCards.find(
-      (c) => String(c.name || "").toLowerCase() === String(sc.name || "").toLowerCase()
+      (c) =>
+        (sc.id && c.scryfall_id === sc.id) ||
+        String(c.name || "").toLowerCase() === String(sc.name || "").toLowerCase()
     );
 
     if (existing) {
@@ -2078,11 +2080,15 @@ $("btn-save-commanders")?.addEventListener("click", async () => {
         quantity: 1,
         is_commander: true,
       };
-      const { data: inserted } = await sb
+      const { data: inserted, error: cmdErr } = await sb
         .from("deck_cards")
-        .insert(newRow)
+        .upsert(newRow, { onConflict: "deck_id,scryfall_id" })
         .select("id, name, type_line, oracle_text, mana_cost, image_url, quantity, is_commander, scryfall_id")
         .single();
+      if (cmdErr) {
+        setStatus($("change-cmd-status"), cmdErr.message, "err");
+        continue;
+      }
 
       currentDeckCards.unshift({
         ...(inserted || newRow),
@@ -2503,7 +2509,7 @@ function parseDecklistText(rawText) {
   for (const rawLine of lines) {
     let line = rawLine.trim();
     if (!line) {
-      if (inCommander && parsed.some((p) => p.is_commander)) inCommander = false;
+      if (inCommander && parsed.some((p) => p.isCommander)) inCommander = false;
       continue;
     }
     if (line.startsWith("//") || line.startsWith("#")) continue;
@@ -2542,14 +2548,15 @@ function parseDecklistText(rawText) {
 
     let setCode = "";
     let collectorNumber = "";
-    const setNumMatch = line.match(/^(.+?)\s*\(([a-z0-9]{2,6})\)\s*#?([a-z0-9\-★]+)?\s*$/i);
+    const setNumMatch = line.match(/^(.+?)\s*\(([a-z0-9]{2,6})\)\s*#?([a-z0-9\-★†]+)?\s*$/i);
     if (setNumMatch) {
       line = setNumMatch[1].trim();
       setCode = setNumMatch[2].toLowerCase();
       collectorNumber = (setNumMatch[3] || "").trim();
     }
 
-    const name = line.trim();
+    // Converte "/" singolo (es. "Walk-In Closet / Forgotten Cellar") in " // " per Scryfall
+    const name = line.replace(/\s*\/+\s*/g, " // ").trim();
     if (!name) continue;
 
     parsed.push({ qty, name, setCode, collectorNumber, isFoil, isCommander });
@@ -2567,6 +2574,39 @@ function parseDecklistText(rawText) {
   return Array.from(merged.values());
 }
 
+function registerScryfallCardInImportMaps(sc, bySetNum, byName, extraAlias = "") {
+  if (!sc) return;
+  const scSet = String(sc.set || "").toLowerCase();
+  const scNum = String(sc.collector_number || "").toLowerCase();
+  if (scSet && scNum) bySetNum.set(`${scSet}|${scNum}`, sc);
+
+  const keys = new Set();
+  const addNameVariants = (raw) => {
+    const s = String(raw || "").trim();
+    if (!s) return;
+    keys.add(s.toLowerCase());
+    if (s.includes(" // ")) {
+      keys.add(s.replace(/\s*\/\/\s*/g, " / ").toLowerCase());
+      keys.add(s.replace(/\s*\/\/\s*/g, "/").toLowerCase());
+      keys.add(s.split(" // ")[0].trim().toLowerCase());
+    }
+  };
+
+  addNameVariants(sc.name);
+  addNameVariants(sc.flavor_name);
+  if (Array.isArray(sc.card_faces)) {
+    for (const face of sc.card_faces) {
+      addNameVariants(face?.name);
+      addNameVariants(face?.flavor_name);
+    }
+  }
+  if (extraAlias) addNameVariants(extraAlias);
+
+  for (const k of keys) {
+    if (k) byName.set(k, sc);
+  }
+}
+
 async function fetchScryfallBatchForImport(items, useSetAndNum) {
   const bySetNum = new Map();
   const byName = new Map();
@@ -2578,8 +2618,7 @@ async function fetchScryfallBatchForImport(items, useSetAndNum) {
         if (useSetAndNum && it.setCode && it.collectorNumber) {
           return { set: it.setCode, collector_number: it.collectorNumber };
         }
-        const front = it.name.split("//")[0].trim();
-        return front ? { name: front } : null;
+        return it.name ? { name: it.name } : null;
       })
       .filter(Boolean);
 
@@ -2594,17 +2633,49 @@ async function fetchScryfallBatchForImport(items, useSetAndNum) {
     const json = await resp.json();
 
     for (const sc of json.data || []) {
-      const scSet = String(sc.set || "").toLowerCase();
-      const scNum = String(sc.collector_number || "").toLowerCase();
-      if (scSet && scNum) bySetNum.set(`${scSet}|${scNum}`, sc);
-      if (sc.name) {
-        byName.set(sc.name.toLowerCase(), sc);
-        byName.set(sc.name.split("//")[0].trim().toLowerCase(), sc);
-      }
+      registerScryfallCardInImportMaps(sc, bySetNum, byName);
     }
   }
 
   return { bySetNum, byName };
+}
+
+async function resolveMissingCardFallback(it) {
+  const queries = [];
+  if (it.setCode) {
+    queries.push(
+      `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(it.name)}&set=${encodeURIComponent(it.setCode)}`
+    );
+  }
+  queries.push(
+    `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(it.name)}`
+  );
+
+  for (const url of queries) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return await r.json();
+    } catch {
+      // passa al tentativo successivo
+    }
+  }
+
+  try {
+    const flavorQ = it.setCode
+      ? `flavor:"${it.name}" set:${it.setCode}`
+      : `flavor:"${it.name}"`;
+    const r = await fetch(
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(flavorQ)}&unique=prints`
+    );
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j.data) && j.data.length > 0) return j.data[0];
+    }
+  } catch {
+    // ignora
+  }
+
+  return null;
 }
 
 $("btn-open-import-deck")?.addEventListener("click", () => {
@@ -2647,7 +2718,7 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
     const retryByName = [];
 
     for (const it of items) {
-      const frontLower = it.name.split("//")[0].trim().toLowerCase();
+      const frontLower = it.name.split(" // ")[0].trim().toLowerCase();
       const sc =
         (it.setCode && it.collectorNumber && pass1.bySetNum.get(`${it.setCode}|${it.collectorNumber.toLowerCase()}`)) ||
         pass1.byName.get(it.name.toLowerCase()) ||
@@ -2660,12 +2731,28 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
       }
     }
 
-    const notFound = [];
+    const stillMissing = [];
     if (retryByName.length > 0) {
       const pass2 = await fetchScryfallBatchForImport(retryByName, false);
       for (const it of retryByName) {
-        const frontLower = it.name.split("//")[0].trim().toLowerCase();
+        const frontLower = it.name.split(" // ")[0].trim().toLowerCase();
         const sc = pass2.byName.get(it.name.toLowerCase()) || pass2.byName.get(frontLower);
+        if (sc) resolved.push({ it, sc });
+        else stillMissing.push(it);
+      }
+    }
+
+    // Fallback singolo per reskin / Universes Beyond (es. Princess Sarah (FCA)) e nomi fuzzy
+    const notFound = [];
+    if (stillMissing.length > 0) {
+      const fbCache = new Map();
+      for (const it of stillMissing) {
+        const cacheKey = `${it.name.toLowerCase()}|${it.setCode}`;
+        let sc = fbCache.get(cacheKey) || null;
+        if (!sc) {
+          sc = await resolveMissingCardFallback(it);
+          if (sc) fbCache.set(cacheKey, sc);
+        }
         if (sc) resolved.push({ it, sc });
         else notFound.push(it.name);
       }
@@ -2725,16 +2812,31 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
     };
 
     let cmdArtUrl = "";
-    const importedObjs = resolved.map(({ it, sc }) => {
+    const dedupedMap = new Map();
+    for (const { it, sc } of resolved) {
       const obj = buildCardObj(it, sc);
       if (obj.is_commander && !cmdArtUrl) {
         cmdArtUrl = sc.image_uris?.art_crop || sc.card_faces?.[0]?.image_uris?.art_crop || obj.image_url;
       }
-      return obj;
-    });
+      const key = obj.scryfall_id || `name:${String(obj.name || "").toLowerCase()}`;
+      if (dedupedMap.has(key)) {
+        const prev = dedupedMap.get(key);
+        if (obj.is_commander) {
+          prev.is_commander = true;
+          prev.quantity = 1;
+        } else if (!prev.is_commander) {
+          prev.quantity += obj.quantity;
+        }
+      } else {
+        dedupedMap.set(key, obj);
+      }
+    }
+    const importedObjs = Array.from(dedupedMap.values());
 
     if (mode === "replace") {
-      await sb.from("deck_cards").delete().eq("deck_id", selectedDeckId);
+      const { error: delErr } = await sb.from("deck_cards").delete().eq("deck_id", selectedDeckId);
+      if (delErr) throw delErr;
+
       const insertedAll = [];
       for (let i = 0; i < importedObjs.length; i += 100) {
         const chunk = importedObjs.slice(i, i + 100);
@@ -2751,17 +2853,18 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
         }));
         const { data: ins, error: insErr } = await sb
           .from("deck_cards")
-          .insert(dbRows)
+          .upsert(dbRows, { onConflict: "deck_id,scryfall_id" })
           .select("id, name, scryfall_id");
         if (insErr) throw insErr;
 
+        const idByScryfall = new Map((ins || []).map((r) => [r.scryfall_id, r.id]));
         chunk.forEach((c, idx) => {
-          insertedAll.push({ ...c, id: ins?.[idx]?.id || undefined });
+          insertedAll.push({ ...c, id: idByScryfall.get(c.scryfall_id) || ins?.[idx]?.id || undefined });
         });
       }
       currentDeckCards = insertedAll;
     } else {
-      const toInsert = [];
+      const toUpsert = [];
       for (const imp of importedObjs) {
         const existing = currentDeckCards.find(
           (c) =>
@@ -2772,17 +2875,21 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
           if (!existing.is_commander) {
             existing.quantity = Math.max(1, Number(existing.quantity || 1)) + imp.quantity;
             if (existing.id) {
-              await sb.from("deck_cards").update({ quantity: existing.quantity }).eq("id", existing.id);
+              const { error: upErr } = await sb
+                .from("deck_cards")
+                .update({ quantity: existing.quantity })
+                .eq("id", existing.id);
+              if (upErr) throw upErr;
             }
           }
         } else {
-          toInsert.push(imp);
+          toUpsert.push(imp);
         }
       }
 
-      if (toInsert.length > 0) {
-        for (let i = 0; i < toInsert.length; i += 100) {
-          const chunk = toInsert.slice(i, i + 100);
+      if (toUpsert.length > 0) {
+        for (let i = 0; i < toUpsert.length; i += 100) {
+          const chunk = toUpsert.slice(i, i + 100);
           const dbRows = chunk.map((c) => ({
             deck_id: c.deck_id,
             scryfall_id: c.scryfall_id,
@@ -2796,12 +2903,21 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
           }));
           const { data: ins, error: insErr } = await sb
             .from("deck_cards")
-            .insert(dbRows)
-            .select("id");
+            .upsert(dbRows, { onConflict: "deck_id,scryfall_id" })
+            .select("id, scryfall_id");
           if (insErr) throw insErr;
 
+          const idByScryfall = new Map((ins || []).map((r) => [r.scryfall_id, r.id]));
           chunk.forEach((c, idx) => {
-            currentDeckCards.push({ ...c, id: ins?.[idx]?.id || undefined });
+            const newId = idByScryfall.get(c.scryfall_id) || ins?.[idx]?.id || undefined;
+            const existingIdx = currentDeckCards.findIndex(
+              (x) => c.scryfall_id && x.scryfall_id === c.scryfall_id
+            );
+            if (existingIdx >= 0) {
+              currentDeckCards[existingIdx] = { ...currentDeckCards[existingIdx], ...c, id: newId };
+            } else {
+              currentDeckCards.push({ ...c, id: newId });
+            }
           });
         }
       }
@@ -2844,12 +2960,12 @@ $("btn-run-import-deck")?.addEventListener("click", async () => {
     if (notFound.length > 0) {
       setStatus(
         $("import-deck-status"),
-        `Imported ${resolved.length} cards. Not found (${notFound.length}): ${notFound.slice(0, 5).join(", ")}${notFound.length > 5 ? "…" : ""}`,
+        `Imported ${importedObjs.length} cards. Not found (${notFound.length}): ${notFound.slice(0, 5).join(", ")}${notFound.length > 5 ? "…" : ""}`,
         "err"
       );
     } else {
       $("import-deck-modal")?.classList.add("hidden");
-      setStatus($("deck-cards-status"), `Imported ${resolved.length} cards!`, "ok");
+      setStatus($("deck-cards-status"), `Imported ${importedObjs.length} cards!`, "ok");
     }
   } catch (err) {
     setStatus($("import-deck-status"), `Import error: ${err.message || err}`, "err");
