@@ -1188,7 +1188,24 @@ $("btn-col-add-confirm")?.addEventListener("click", async () => {
 });
 
 // ---- IMPORT COLLECTION (CSV / TEXT) ----
-function parseCsvLine(line) {
+function colNormalizeCardName(name) {
+  return String(name || "")
+    .replace(/\s*\/+\s*/g, " // ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function colIsFoilCsvValue(raw) {
+  const v = String(raw || "").trim().toLowerCase();
+  if (!v || /^(non[- ]?foil|normal|regular|false|0|no)$/.test(v)) return false;
+  return (
+    ["foil", "etched", "true", "1", "yes", "si", "sì", "f", "e", "ef", "fe"].includes(v) ||
+    v.includes("foil") ||
+    v.includes("etched")
+  );
+}
+
+function parseCsvLine(line, delim = ",") {
   const out = [];
   let cur = "";
   let inQuotes = false;
@@ -1201,7 +1218,7 @@ function parseCsvLine(line) {
       } else {
         inQuotes = !inQuotes;
       }
-    } else if (ch === "," && !inQuotes) {
+    } else if (ch === delim && !inQuotes) {
       out.push(cur.trim());
       cur = "";
     } else {
@@ -1213,31 +1230,45 @@ function parseCsvLine(line) {
 }
 
 function parseCollectionCsvOrText(rawText) {
-  const text = String(rawText || "").trim();
+  const text = String(rawText || "").replace(/^\uFEFF/, "").trim();
   if (!text) return [];
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (!lines.length) return [];
 
-  const firstCols = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/^"|"$/g, ""));
-  const hasNameCol = firstCols.includes("name") || firstCols.includes("card name");
-  if (firstCols.length >= 3 && hasNameCol) {
-    const idxName = firstCols.findIndex((h) => h === "name" || h === "card name");
-    const idxQty = firstCols.findIndex((h) => h === "quantity" || h === "count" || h === "tradelist count");
-    const idxSet = firstCols.findIndex((h) => h === "set code" || h === "edition" || h === "set");
-    const idxNum = firstCols.findIndex((h) => h === "collector number" || h === "card number" || h === "number");
-    const idxFoil = firstCols.findIndex((h) => h === "foil" || h === "finish");
-    const idxScryfall = firstCols.findIndex((h) => h === "scryfall id");
+  const headerLine = lines[0];
+  const delim =
+    headerLine.split(";").length > headerLine.split(",").length
+      ? ";"
+      : headerLine.split("\t").length > headerLine.split(",").length
+      ? "\t"
+      : ",";
+
+  const firstCols = parseCsvLine(headerLine, delim).map((h) =>
+    h.toLowerCase().replace(/^"|"$/g, "").trim()
+  );
+  const hasNameCol =
+    firstCols.includes("name") || firstCols.includes("card name") || firstCols.includes("card");
+
+  if (firstCols.length >= 2 && hasNameCol) {
+    const idxOf = (...cands) => firstCols.findIndex((h) => cands.includes(h));
+    const idxName = idxOf("name", "card name", "card");
+    const idxQty = idxOf("quantity", "count", "qty", "tradelist count");
+    const idxSet = idxOf("set code", "edition code", "set", "edition");
+    const idxNum = idxOf("collector number", "card number", "number");
+    const idxFoil = idxOf("foil", "finish", "printing");
+    const idxScryfall = idxOf("scryfall id");
 
     const parsed = [];
     for (let i = 1; i < lines.length; i++) {
-      const cols = parseCsvLine(lines[i]);
-      const name = (cols[idxName] || "").trim();
+      const cols = parseCsvLine(lines[i], delim);
+      const name = colNormalizeCardName(cols[idxName] || "");
       if (!name) continue;
       const qty = Math.max(1, parseInt(cols[idxQty] || "1", 10) || 1);
-      const setCode = idxSet >= 0 ? String(cols[idxSet] || "").trim().toLowerCase() : "";
+      let setCode = idxSet >= 0 ? String(cols[idxSet] || "").trim().toLowerCase() : "";
+      if (setCode.length > 6) setCode = "";
       const collectorNumber = idxNum >= 0 ? String(cols[idxNum] || "").trim() : "";
-      const foilRaw = idxFoil >= 0 ? String(cols[idxFoil] || "").trim().toLowerCase() : "";
-      const isFoil = foilRaw === "foil" || foilRaw === "etched" || foilRaw === "true" || foilRaw === "1" || foilRaw === "yes";
+      const foilRaw = idxFoil >= 0 ? String(cols[idxFoil] || "") : "";
+      const isFoil = colIsFoilCsvValue(foilRaw);
       const scryfallId = idxScryfall >= 0 ? String(cols[idxScryfall] || "").trim() : "";
       parsed.push({ qty, name, setCode, collectorNumber, isFoil, scryfallId });
     }
@@ -1246,12 +1277,144 @@ function parseCollectionCsvOrText(rawText) {
 
   return parseDecklistText(text).map((it) => ({
     qty: it.qty,
-    name: it.name,
+    name: colNormalizeCardName(it.name),
     setCode: it.setCode,
     collectorNumber: it.collectorNumber,
-    isFoil: it.isFoil,
+    isFoil: Boolean(it.isFoil),
     scryfallId: "",
   }));
+}
+
+function colGetScryfallVariants(sc) {
+  const variants = new Set();
+  const add = (raw) => {
+    const s = String(raw || "").trim().toLowerCase();
+    if (!s) return;
+    variants.add(s);
+    if (s.includes(" // ")) {
+      variants.add(s.replace(/\s*\/\/\s*/g, " / "));
+      variants.add(s.replace(/\s*\/\/\s*/g, "/"));
+      variants.add(s.split(" // ")[0].trim());
+    }
+  };
+  add(sc?.name);
+  add(sc?.flavor_name);
+  if (Array.isArray(sc?.card_faces)) {
+    for (const face of sc.card_faces) {
+      add(face?.name);
+      add(face?.flavor_name);
+    }
+  }
+  return Array.from(variants);
+}
+
+function colRegisterScryfallCard(sc, maps) {
+  if (!sc) return;
+  if (sc.id) maps.byId.set(String(sc.id), sc);
+  const scSet = String(sc.set || "").toLowerCase();
+  const scNum = String(sc.collector_number || "").toLowerCase();
+  if (scSet && scNum) maps.bySetNum.set(`${scSet}|${scNum}`, sc);
+
+  for (const v of colGetScryfallVariants(sc)) {
+    if (scSet) maps.bySetName.set(`${scSet}|${v}`, sc);
+    maps.byName.set(v, sc);
+  }
+}
+
+async function colFetchScryfallBatch(items, mode) {
+  const maps = {
+    byId: new Map(),
+    bySetNum: new Map(),
+    bySetName: new Map(),
+    byName: new Map(),
+  };
+
+  for (let i = 0; i < items.length; i += 70) {
+    const chunk = items.slice(i, i + 70);
+    const seen = new Set();
+    const identifiers = [];
+
+    for (const it of chunk) {
+      let ident = null;
+      let dedupKey = "";
+      if (mode === "exact") {
+        if (it.scryfallId && /^[0-9a-f-]{36}$/i.test(it.scryfallId)) {
+          ident = { id: it.scryfallId };
+          dedupKey = `id:${it.scryfallId}`;
+        } else if (it.setCode && it.collectorNumber) {
+          ident = { set: it.setCode, collector_number: it.collectorNumber };
+          dedupKey = `sn:${it.setCode}|${it.collectorNumber.toLowerCase()}`;
+        } else if (it.setCode) {
+          ident = { name: it.name, set: it.setCode };
+          dedupKey = `sm:${it.setCode}|${it.name.toLowerCase()}`;
+        } else if (it.name) {
+          ident = { name: it.name };
+          dedupKey = `n:${it.name.toLowerCase()}`;
+        }
+      } else if (it.name) {
+        ident = { name: it.name };
+        dedupKey = `n:${it.name.toLowerCase()}`;
+      }
+
+      if (ident && !seen.has(dedupKey)) {
+        seen.add(dedupKey);
+        identifiers.push(ident);
+      }
+    }
+
+    if (!identifiers.length) continue;
+    const resp = await fetch("https://api.scryfall.com/cards/collection", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifiers }),
+    });
+    if (!resp.ok) continue;
+    const json = await resp.json();
+    for (const sc of json.data || []) {
+      colRegisterScryfallCard(sc, maps);
+    }
+    await new Promise((r) => setTimeout(r, 80));
+  }
+
+  return maps;
+}
+
+async function colResolveSingleFallback(it) {
+  const queries = [];
+  if (it.setCode) {
+    queries.push(
+      `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(it.name)}&set=${encodeURIComponent(it.setCode)}`
+    );
+  }
+  queries.push(
+    `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(it.name)}`
+  );
+
+  for (const url of queries) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return await r.json();
+    } catch {
+      // passa al tentativo successivo
+    }
+  }
+
+  try {
+    const flavorQ = it.setCode
+      ? `flavor:"${it.name}" set:${it.setCode}`
+      : `flavor:"${it.name}"`;
+    const r = await fetch(
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(flavorQ)}&unique=prints`
+    );
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j.data) && j.data.length > 0) return j.data[0];
+    }
+  } catch {
+    // ignora
+  }
+
+  return null;
 }
 
 $("btn-open-col-import")?.addEventListener("click", () => {
@@ -1290,57 +1453,64 @@ $("btn-run-col-import")?.addEventListener("click", async () => {
   try {
     setStatus($("col-import-status"), `Looking up ${items.length} cards on Scryfall...`);
 
-    const byId = new Map();
-    const bySetNum = new Map();
-    const byName = new Map();
+    const pass1 = await colFetchScryfallBatch(items, "exact");
+    const resolved = [];
+    const retryByName = [];
+    const pendingSingle = [];
 
-    for (let i = 0; i < items.length; i += 75) {
-      const chunk = items.slice(i, i + 75);
-      const identifiers = chunk
-        .map((it) => {
-          if (it.scryfallId && /^[0-9a-f-]{36}$/i.test(it.scryfallId)) return { id: it.scryfallId };
-          if (it.setCode && it.collectorNumber) return { set: it.setCode, collector_number: it.collectorNumber };
-          const front = it.name.split("//")[0].trim();
-          return front ? { name: front } : null;
-        })
-        .filter(Boolean);
+    for (const it of items) {
+      const lower = it.name.toLowerCase();
+      const frontLower = it.name.split(" // ")[0].trim().toLowerCase();
+      const sc =
+        (it.scryfallId && pass1.byId.get(it.scryfallId)) ||
+        (it.setCode && it.collectorNumber && pass1.bySetNum.get(`${it.setCode}|${it.collectorNumber.toLowerCase()}`)) ||
+        (it.setCode && (pass1.bySetName.get(`${it.setCode}|${lower}`) || pass1.bySetName.get(`${it.setCode}|${frontLower}`))) ||
+        pass1.byName.get(lower) ||
+        pass1.byName.get(frontLower);
 
-      if (!identifiers.length) continue;
-      const resp = await fetch("https://api.scryfall.com/cards/collection", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifiers }),
-      });
-      if (!resp.ok) continue;
-      const json = await resp.json();
-      for (const sc of json.data || []) {
-        if (sc.id) byId.set(String(sc.id), sc);
-        if (sc.set && sc.collector_number) {
-          bySetNum.set(`${String(sc.set).toLowerCase()}|${String(sc.collector_number).toLowerCase()}`, sc);
+      if (sc) {
+        resolved.push({ it, sc });
+      } else if (it.scryfallId || it.setCode) {
+        retryByName.push(it);
+      } else {
+        pendingSingle.push(it);
+      }
+    }
+
+    if (retryByName.length > 0) {
+      const pass2 = await colFetchScryfallBatch(retryByName, "name");
+      for (const it of retryByName) {
+        const lower = it.name.toLowerCase();
+        const frontLower = it.name.split(" // ")[0].trim().toLowerCase();
+        const sc = pass2.byName.get(lower) || pass2.byName.get(frontLower);
+        if (sc) resolved.push({ it, sc });
+        else pendingSingle.push(it);
+      }
+    }
+
+    const notFound = [];
+    if (pendingSingle.length > 0) {
+      setStatus(
+        $("col-import-status"),
+        `Checking ${pendingSingle.length} special / reskin cards on Scryfall...`
+      );
+      const fbCache = new Map();
+      for (const it of pendingSingle) {
+        const cacheKey = `${it.name.toLowerCase()}|${it.setCode}`;
+        let sc = fbCache.has(cacheKey) ? fbCache.get(cacheKey) : undefined;
+        if (sc === undefined) {
+          sc = await colResolveSingleFallback(it);
+          fbCache.set(cacheKey, sc);
+          await new Promise((r) => setTimeout(r, 75));
         }
-        if (sc.name) {
-          byName.set(sc.name.toLowerCase(), sc);
-          byName.set(sc.name.split("//")[0].trim().toLowerCase(), sc);
-        }
+        if (sc) resolved.push({ it, sc });
+        else notFound.push(it.name);
       }
     }
 
     const merged = new Map();
-    const notFound = [];
-
-    for (const it of items) {
-      const frontLower = it.name.split("//")[0].trim().toLowerCase();
-      const sc =
-        (it.scryfallId && byId.get(it.scryfallId)) ||
-        (it.setCode && it.collectorNumber && bySetNum.get(`${it.setCode}|${it.collectorNumber.toLowerCase()}`)) ||
-        byName.get(it.name.toLowerCase()) ||
-        byName.get(frontLower);
-
-      if (!sc) {
-        notFound.push(it.name);
-        continue;
-      }
-
+    for (const { it, sc } of resolved) {
+      if (!sc?.id) continue;
       const key = `${sc.id}|${it.isFoil ? 1 : 0}`;
       if (merged.has(key)) {
         merged.get(key).quantity += it.qty;
@@ -1356,8 +1526,17 @@ $("btn-run-col-import")?.addEventListener("click", async () => {
 
     setStatus($("col-import-status"), `Saving ${merged.size} entries to Supabase...`);
 
+    const { data: existingRows, error: exErr } = await sb
+      .from("user_collection")
+      .select("scryfall_id, foil, quantity")
+      .eq("user_id", currentUser.id);
+    if (exErr) throw exErr;
+
     const existingMap = new Map(
-      myCollectionItems.map((r) => [`${r.scryfall_id}|${r.foil ? 1 : 0}`, Number(r.quantity || 0)])
+      (existingRows || []).map((r) => [
+        `${r.scryfall_id}|${r.foil ? 1 : 0}`,
+        Number(r.quantity || 0),
+      ])
     );
 
     const payload = Array.from(merged.entries()).map(([key, row]) => ({
