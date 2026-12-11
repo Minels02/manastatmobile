@@ -3344,33 +3344,17 @@ body.scanner-mode #app {
   touch-action: pan-y;
 }
 
-.tab-panel.tab-anim-in-right {
-  animation: tabSlideInRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
+.tab-panel.tab-anim-in-right,
 .tab-panel.tab-anim-in-left {
-  animation: tabSlideInLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tabFadeIn 0.18s ease-out both;
 }
 
-@keyframes tabSlideInRight {
+@keyframes tabFadeIn {
   from {
     opacity: 0.35;
-    transform: translate3d(28px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes tabSlideInLeft {
-  from {
-    opacity: 0.35;
-    transform: translate3d(-28px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
   }
 }
 
