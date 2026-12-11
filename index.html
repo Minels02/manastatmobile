@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=39" />
+  <link rel="stylesheet" href="style.css?v=40" />
 </head>
 <body>
   <div id="app">
@@ -493,9 +493,12 @@
         </div>
 
         <div id="group-detail-view" class="hidden">
-          <div class="detail-header">
+          <div class="detail-header grp-detail-header">
             <button id="btn-back-to-groups" class="btn back-btn">← All Groups</button>
             <div class="group-header-actions">
+              <select id="group-format-filter" class="grp-m-header-select" aria-label="Filter by format">
+                <option value="ALL">All Formats</option>
+              </select>
               <button id="btn-leave-group" type="button" class="deck-delete-btn">Leave</button>
             </div>
           </div>
@@ -539,25 +542,10 @@
             </div>
           </div>
 
-          <!-- GLOBAL FILTERS (ALL PODS LEFT OF ALL FORMATS, NO ICON) -->
-          <div class="grp-m-filters-row">
-            <select id="group-pods-filter" class="grp-m-select hidden" aria-label="Filter by pod size">
-              <option value="ALL">All pods</option>
-              <option value="2">2 players (1v1)</option>
-              <option value="3">3 players</option>
-              <option value="4">4 players</option>
-              <option value="5">5 players</option>
-            </select>
-            <select id="group-format-filter" class="grp-m-select" aria-label="Filter by format">
-              <option value="ALL">All Formats</option>
-            </select>
-          </div>
-
-          <!-- GROUP SUB-TABS -->
-          <div class="group-subtabs cols-5" role="tablist">
+          <!-- GROUP SUB-TABS (4 TABS) -->
+          <div class="group-subtabs" role="tablist">
             <button type="button" class="group-subtab-btn active" data-gsubtab="group-sub-stats">Stats</button>
             <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-history">History</button>
-            <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-match">Match</button>
             <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-decks">Decks</button>
             <button type="button" class="group-subtab-btn" data-gsubtab="group-sub-members">Members</button>
           </div>
@@ -581,57 +569,39 @@
             </div>
           </div>
 
-          <!-- SUB-TAB 2: MATCH HISTORY CALENDAR -->
+          <!-- SUB-TAB 2: MATCH HISTORY CALENDAR (SAME STYLE AS DECK CALENDAR) -->
           <div id="group-sub-history" class="group-subpanel hidden">
             <div class="card">
-              <div id="group-matches-list"></div>
+              <div class="decks-list-header" style="margin-bottom:8px;">
+                <h3 style="margin:0;">Match Calendar</h3>
+                <div class="grp-cal-top-actions">
+                  <select id="group-pods-filter" class="grp-m-pods-select" aria-label="Filter by pod size">
+                    <option value="ALL">All pods</option>
+                    <option value="2">2P (1v1)</option>
+                    <option value="3">3P</option>
+                    <option value="4">4P</option>
+                    <option value="5">5P</option>
+                  </select>
+                  <button id="btn-open-log-group-match" type="button" class="deck-log-btn">+ Log Match</button>
+                </div>
+              </div>
+              <div id="group-matches-list" class="deck-history-list is-calendar"></div>
             </div>
           </div>
 
-          <!-- SUB-TAB 3: LOG NEW MATCH -->
-          <div id="group-sub-match" class="group-subpanel hidden">
-            <div class="card">
-              <h3>Log Group Match</h3>
-              <p class="muted" style="margin-top:0;font-size:12px;">
-                Select a deck for each participating player (at least 2) and pick the winner.
-              </p>
-              <div id="group-players-container"></div>
-
-              <label for="group-notes">Notes (optional)</label>
-              <input id="group-notes" type="text" placeholder="e.g. 4-player pod, fast combo win..." />
-
-              <button id="btn-save-group-match" type="button" class="btn primary">Save Match</button>
-              <p id="group-status" class="status"></p>
-            </div>
-          </div>
-
-          <!-- SUB-TAB 4: GROUP DECKS -->
+          <!-- SUB-TAB 3: GROUP DECKS -->
           <div id="group-sub-decks" class="group-subpanel hidden">
             <div class="card">
-              <h3>Add Deck to Group</h3>
-              <label for="group-import-personal-deck">Link from My Decks</label>
-              <div class="deck-search-row">
-                <select id="group-import-personal-deck">
-                  <option value="">— Select personal deck —</option>
-                </select>
-                <button id="btn-add-personal-group-deck" type="button" class="btn primary small">Add</button>
-              </div>
-
-              <label for="group-custom-deck-name">Or enter custom deck name</label>
-              <div class="deck-search-row">
-                <input id="group-custom-deck-name" type="text" placeholder="e.g. Yuriko Tempo..." autocomplete="off" />
-                <button id="btn-add-custom-group-deck" type="button" class="btn small">Add</button>
+              <div class="decks-list-header" style="margin-bottom:8px;">
+                <h3 style="margin:0;">Group Decks</h3>
+                <button id="btn-open-add-group-deck" type="button" class="deck-log-btn">+ Add Deck</button>
               </div>
               <p id="group-decks-status" class="status"></p>
-            </div>
-
-            <div class="card">
-              <h3>Active Group Decks</h3>
               <div id="group-decks-list" class="group-decks-list"></div>
             </div>
           </div>
 
-          <!-- SUB-TAB 5: MEMBERS & INVITE -->
+          <!-- SUB-TAB 4: MEMBERS & INVITE -->
           <div id="group-sub-members" class="group-subpanel hidden">
             <div class="card">
               <h3>Invite Player</h3>
@@ -665,6 +635,56 @@
               <button id="btn-cancel-new-group" type="button" class="btn">Cancel</button>
               <button id="btn-create-new-group" type="button" class="btn primary">Create Group</button>
             </div>
+          </div>
+        </div>
+
+        <!-- MODAL: LOG GROUP MATCH -->
+        <div id="log-group-match-modal" class="proposal-overlay hidden">
+          <div class="proposal-card modal-scroll-card">
+            <h2>Log Group Match</h2>
+            <p class="muted" style="margin-top:0;font-size:12px;">
+              Select a deck for each participating player (at least 2) and pick the winner.
+            </p>
+
+            <label for="group-match-date">Date</label>
+            <input id="group-match-date" type="date" class="deck-date-input" />
+
+            <div id="group-players-container"></div>
+
+            <label for="group-notes">Notes (optional)</label>
+            <input id="group-notes" type="text" placeholder="e.g. 4-player pod, fast combo win..." />
+
+            <p id="group-status" class="status"></p>
+            <div class="proposal-actions">
+              <button id="btn-cancel-log-group-match" type="button" class="btn">Cancel</button>
+              <button id="btn-save-group-match" type="button" class="btn primary">Save Match</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODAL: ADD DECK TO GROUP -->
+        <div id="add-group-deck-modal" class="proposal-overlay hidden">
+          <div class="proposal-card modal-scroll-card">
+            <h2>Add Deck to Group</h2>
+
+            <label for="group-import-personal-deck">Link from My Decks</label>
+            <div class="deck-search-row">
+              <select id="group-import-personal-deck">
+                <option value="">— Select personal deck —</option>
+              </select>
+              <button id="btn-add-personal-group-deck" type="button" class="btn primary small">Add</button>
+            </div>
+
+            <div class="login-divider"><span>or</span></div>
+
+            <label for="group-custom-deck-name" style="margin-top:4px;">Enter custom deck name</label>
+            <div class="deck-search-row">
+              <input id="group-custom-deck-name" type="text" placeholder="e.g. Yuriko Tempo..." autocomplete="off" />
+              <button id="btn-add-custom-group-deck" type="button" class="btn small">Add</button>
+            </div>
+
+            <p id="add-group-deck-status" class="status"></p>
+            <button id="btn-close-add-group-deck" type="button" class="btn" style="width:100%;margin-top:12px;">Close</button>
           </div>
         </div>
 
