@@ -1,4 +1,4 @@
-// ---- GROUPS PAGE (REVAMP + FORMAT FILTER + BANNER + CALENDAR) ----
+// ---- GROUPS PAGE (CLEAN BANNERS + CALENDAR + LOG MATCH & ADD DECK MODALS) ----
 let groupInvitations = [];
 let groupMatchesData = { matches: [], players: [] };
 let groupProfilesMap = {};
@@ -28,11 +28,19 @@ function getTodayIsoLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function updateGroupFilterVisibility(activeSubtabId) {
-  const podsSel = $("group-pods-filter");
-  if (podsSel) {
-    podsSel.classList.toggle("hidden", activeSubtabId !== "group-sub-history");
+let groupToastTimer = null;
+function showGroupToast(msg) {
+  let el = document.getElementById("group-bottom-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "group-bottom-toast";
+    el.className = "bottom-toast hidden";
+    document.body.appendChild(el);
   }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(groupToastTimer);
+  groupToastTimer = setTimeout(() => el.classList.add("hidden"), 3500);
 }
 
 document.querySelectorAll(".group-subtab-btn").forEach((btn) => {
@@ -43,7 +51,6 @@ document.querySelectorAll(".group-subtab-btn").forEach((btn) => {
       p.classList.toggle("hidden", p.id !== targetId);
       p.classList.toggle("active", p.id === targetId);
     });
-    updateGroupFilterVisibility(targetId);
   });
 });
 
@@ -446,7 +453,6 @@ $("grp-set-offset-range")?.addEventListener("input", (e) => {
   renderGroupSettingsPreview();
 });
 
-// Touch/pointer drag on preview to frame vertical band
 const cropWrapEl = $("grp-set-crop-wrap");
 if (cropWrapEl) {
   cropWrapEl.addEventListener("pointerdown", (e) => {
@@ -692,7 +698,6 @@ async function loadGroupDetails(groupId) {
     }))
     .sort((a, b) => (a.isOwner !== b.isOwner ? (a.isOwner ? -1 : 1) : a.name.localeCompare(b.name)));
 
-  // Enrich matches with players & resolvedFormat
   const decksMap = new Map(groupDecks.map((d) => [d.id, d]));
   const playersByMatch = new Map();
   for (const mp of matchPlayers) {
@@ -732,7 +737,7 @@ async function loadGroupDetails(groupId) {
 
   groupMatchesData = { matches: enrichedMatches, players: matchPlayers };
 
-  // Populate format dropdown
+  // Populate format dropdown in topbar
   const fmtSet = new Set();
   for (const m of enrichedMatches) {
     if (m.resolvedFormat) fmtSet.add(m.resolvedFormat);
@@ -788,7 +793,6 @@ async function loadGroupDetails(groupId) {
   }
 
   recomputeAndRenderGroupViews();
-  renderGroupPlayers();
   renderGroupDecksSection();
   renderGroupMembersSection();
 }
@@ -947,20 +951,24 @@ function renderGroupLeaderboards(playerLb, deckLb) {
           : "";
         const fmtHtml =
           r.format && r.format !== "Unspecified"
-            ? ` <span class="grp-m-fmt-pill subtle">${escapeHtml(r.format)}</span>`
+            ? `<span class="grp-m-fmt-pill subtle">${escapeHtml(r.format)}</span>`
             : "";
         const streakHtml = r.streak >= 2 ? `<span class="grp-m-streak">🔥 ${r.streak}W</span>` : "";
 
         return `
-          <div class="lb-row grp-m-lb-card ${tierCls}">
+          <div class="lb-row grp-m-lb-card grp-deck-lb-row ${tierCls}">
             ${bgHtml}
             <span class="lb-rank ${rankCls}" style="position:relative;z-index:1;">#${i + 1}</span>
             <div class="lb-main" style="position:relative;z-index:1;">
-              <div class="lb-name">${escapeHtml(r.name)}${fmtHtml}${streakHtml}</div>
-              <div class="lb-sub" style="color:#cbd5e1;">${ownerName ? `${escapeHtml(ownerName)} · ` : ""}${r.wins}W / ${r.matches}M</div>
+              <div class="grp-deck-lb-name">${escapeHtml(r.name)}</div>
+              <div class="grp-deck-lb-meta">
+                <span>${ownerName ? `${escapeHtml(ownerName)} · ` : ""}${r.wins}W / ${r.matches}M</span>
+                ${fmtHtml}
+                ${streakHtml}
+              </div>
               <div class="lb-bar-wrap"><div class="lb-bar-fill" style="width:${Math.min(100, Math.round(r.winrate))}%;background:${wrColor};"></div></div>
             </div>
-            <span class="lb-wr" style="position:relative;z-index:1;color:${wrColor};text-shadow:0 1px 5px rgba(0,0,0,0.85);">${r.winrate.toFixed(1)}%</span>
+            <span class="grp-deck-lb-wr" style="color:${wrColor};">${r.winrate.toFixed(1)}%</span>
           </div>
         `;
       })
@@ -968,7 +976,7 @@ function renderGroupLeaderboards(playerLb, deckLb) {
   }
 }
 
-// ---- MATCH HISTORY CALENDAR (MOBILE) ----
+// ---- MATCH HISTORY CALENDAR (SAME STYLE AS SINGLE DECK CALENDAR) ----
 window.groupCalPrevMonth = function () {
   if (groupCalMonth === 0) {
     groupCalMonth = 11;
@@ -1005,6 +1013,7 @@ window.groupCalSelectDay = function (isoDay) {
 function renderGroupMatchesCalendar() {
   const box = $("group-matches-list");
   if (!box) return;
+  box.classList.add("is-calendar");
 
   let matches = getFilteredGroupMatches();
   if (groupPodsFilter !== "ALL") {
@@ -1050,7 +1059,7 @@ function renderGroupMatchesCalendar() {
 
   let dayDetailHtml = "";
   if (!selectedList.length) {
-    dayDetailHtml = `<p class="muted" style="margin:6px 0 0;font-size:12px;">No matches recorded on this day.</p>`;
+    dayDetailHtml = `<p class="muted" style="margin:0;font-size:12px;">No matches recorded on this day.</p>`;
   } else {
     dayDetailHtml = selectedList
       .map((m) => {
@@ -1086,6 +1095,10 @@ function renderGroupMatchesCalendar() {
       .join("");
   }
 
+  const summaryHtml = selectedList.length
+    ? `<strong style="color:#38bdf8;">${selectedList.length} ${selectedList.length === 1 ? "match" : "matches"}</strong>`
+    : `<span class="muted">0 matches</span>`;
+
   box.innerHTML = `
     <div class="ms-cal-header">
       <button type="button" class="ms-cal-nav-btn" onclick="groupCalPrevMonth()">‹</button>
@@ -1096,13 +1109,13 @@ function renderGroupMatchesCalendar() {
       </div>
     </div>
     <div class="ms-cal-weekdays">
-      <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+      <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
     </div>
     <div class="ms-cal-grid">${cellsHtml}</div>
     <div class="ms-cal-day-detail">
       <div class="ms-cal-detail-head">
         <strong>${escapeHtml(selectedLabel)}</strong>
-        <span class="muted">${selectedList.length} ${selectedList.length === 1 ? "match" : "matches"}</span>
+        <span>${summaryHtml}</span>
       </div>
       ${dayDetailHtml}
     </div>
@@ -1120,7 +1133,7 @@ window.deleteGroupMatch = async function (matchId) {
   await loadGroupDetails(selectedGroupId);
 };
 
-// ---- LOG NEW MATCH ----
+// ---- LOG NEW MATCH MODAL ----
 function getActiveDecksForMember(userId) {
   const active = groupDecks.filter((d) => !d.archived_at);
   const owned = active.filter((d) => {
@@ -1132,12 +1145,14 @@ function getActiveDecksForMember(userId) {
 }
 
 function renderGroupPlayers() {
+  const box = $("group-players-container");
+  if (!box) return;
   if (!groupMembers.length) {
-    $("group-players-container").innerHTML = `<p class="muted">No members found.</p>`;
+    box.innerHTML = `<p class="muted">No members found.</p>`;
     return;
   }
 
-  $("group-players-container").innerHTML = groupMembers
+  box.innerHTML = groupMembers
     .map((m, idx) => {
       const memberDecks = getActiveDecksForMember(m.user_id);
       const deckOpts = memberDecks.length
@@ -1165,8 +1180,25 @@ function renderGroupPlayers() {
     .join("");
 }
 
+function openLogGroupMatchModal() {
+  if (!selectedGroupId) return;
+  if ($("group-match-date")) {
+    $("group-match-date").value = groupCalSelectedDay || getTodayIsoLocal();
+  }
+  if ($("group-notes")) $("group-notes").value = "";
+  setStatus($("group-status"), "");
+  renderGroupPlayers();
+  $("log-group-match-modal")?.classList.remove("hidden");
+}
+
+$("btn-open-log-group-match")?.addEventListener("click", openLogGroupMatchModal);
+$("btn-cancel-log-group-match")?.addEventListener("click", () => {
+  $("log-group-match-modal")?.classList.add("hidden");
+});
+
 $("btn-save-group-match")?.addEventListener("click", async () => {
-  const notes = $("group-notes").value.trim() || null;
+  const notes = ($("group-notes")?.value || "").trim() || null;
+  const pickedDate = ($("group-match-date")?.value || "").trim() || getTodayIsoLocal();
   const winnerEl = document.querySelector('input[name="winner"]:checked');
   const winnerId = winnerEl ? winnerEl.value : null;
 
@@ -1197,12 +1229,17 @@ $("btn-save-group-match")?.addEventListener("click", async () => {
     return;
   }
 
+  const playedOnIso =
+    pickedDate === getTodayIsoLocal()
+      ? new Date().toISOString()
+      : `${pickedDate}T12:00:00.000Z`;
+
   setStatus($("group-status"), "Saving match...");
   const { data: matchRow, error: matchErr } = await sb
     .from("matches")
     .insert({
       group_id: selectedGroupId,
-      played_on: new Date().toISOString(),
+      played_on: playedOnIso,
       created_by: currentUser.id,
       notes,
     })
@@ -1222,13 +1259,19 @@ $("btn-save-group-match")?.addEventListener("click", async () => {
     return;
   }
 
-  $("group-notes").value = "";
-  setStatus($("group-status"), "Match saved! Leaderboards updated.", "ok");
+  const dt = new Date(`${pickedDate}T12:00:00`);
+  if (!Number.isNaN(dt.getTime())) {
+    groupCalSelectedDay = pickedDate;
+    groupCalYear = dt.getFullYear();
+    groupCalMonth = dt.getMonth();
+  }
+
+  $("log-group-match-modal")?.classList.add("hidden");
+  showGroupToast("Match logged!");
   await loadGroupDetails(selectedGroupId);
-  switchGroupSubtab("group-sub-stats");
 });
 
-// ---- GROUP DECKS ----
+// ---- GROUP DECKS & ADD DECK MODAL ----
 function renderGroupDecksSection() {
   const sel = $("group-import-personal-deck");
   if (sel) {
@@ -1240,9 +1283,10 @@ function renderGroupDecksSection() {
   }
 
   const listEl = $("group-decks-list");
+  if (!listEl) return;
   const activeDecks = groupDecks.filter((d) => !d.archived_at);
   if (!activeDecks.length) {
-    listEl.innerHTML = `<p class="muted">No active decks in this group yet.</p>`;
+    listEl.innerHTML = `<p class="muted">No active decks in this group yet. Tap "+ Add Deck" to link one.</p>`;
     return;
   }
 
@@ -1270,17 +1314,24 @@ function renderGroupDecksSection() {
       const decks = byOwner.get(oid);
       const isMine = oid === String(currentUser.id);
       const rows = decks
-        .map(
-          (d) => `
+        .map((d) => {
+          const fmtPill =
+            d.resolvedFormat && d.resolvedFormat !== "Unspecified"
+              ? `<span class="grp-m-fmt-pill subtle">${escapeHtml(d.resolvedFormat)}</span>`
+              : "";
+          return `
             <div class="group-deck-row">
               <div class="lb-main">
                 <div class="lb-name">${escapeHtml(d.name || "Deck")}</div>
-                ${d.deck_id ? `<div class="lb-sub">Linked to personal deck</div>` : ""}
+                <div class="grp-deck-lb-meta" style="margin-top:2px;">
+                  ${d.deck_id ? `<span>Linked to personal deck</span>` : `<span>Custom deck</span>`}
+                  ${fmtPill}
+                </div>
               </div>
               ${isMine ? `<button type="button" class="history-del-btn" onclick="removeGroupDeck('${escapeHtml(d.id)}')">Remove</button>` : ""}
             </div>
-          `
-        )
+          `;
+        })
         .join("");
       return `
         <div class="match-day-header"><span>${escapeHtml(ownerName)}</span><span>${decks.length}</span></div>
@@ -1290,11 +1341,23 @@ function renderGroupDecksSection() {
     .join("");
 }
 
+$("btn-open-add-group-deck")?.addEventListener("click", () => {
+  if (!selectedGroupId) return;
+  if ($("group-import-personal-deck")) $("group-import-personal-deck").value = "";
+  if ($("group-custom-deck-name")) $("group-custom-deck-name").value = "";
+  setStatus($("add-group-deck-status"), "");
+  $("add-group-deck-modal")?.classList.remove("hidden");
+});
+
+$("btn-close-add-group-deck")?.addEventListener("click", () => {
+  $("add-group-deck-modal")?.classList.add("hidden");
+});
+
 async function addDeckToGroup(deckName, personalDeckId = null) {
   const cleanName = String(deckName || "").trim();
   if (!selectedGroupId || !cleanName) return;
 
-  setStatus($("group-decks-status"), "Adding deck...");
+  setStatus($("add-group-deck-status"), "Adding deck...");
 
   const archived = groupDecks.find(
     (d) =>
@@ -1308,10 +1371,11 @@ async function addDeckToGroup(deckName, personalDeckId = null) {
     if (personalDeckId) upd.deck_id = personalDeckId;
     const { error } = await sb.from("group_decks").update(upd).eq("id", archived.id);
     if (error) {
-      setStatus($("group-decks-status"), error.message, "err");
+      setStatus($("add-group-deck-status"), error.message, "err");
       return;
     }
-    setStatus($("group-decks-status"), `Restored "${cleanName}" with its history!`, "ok");
+    $("add-group-deck-modal")?.classList.add("hidden");
+    showGroupToast(`Restored "${cleanName}"!`);
     await loadGroupDetails(selectedGroupId);
     return;
   }
@@ -1325,18 +1389,19 @@ async function addDeckToGroup(deckName, personalDeckId = null) {
 
   const { error } = await sb.from("group_decks").insert(payload);
   if (error) {
-    setStatus($("group-decks-status"), error.message, "err");
+    setStatus($("add-group-deck-status"), error.message, "err");
     return;
   }
 
-  setStatus($("group-decks-status"), `"${cleanName}" added to group!`, "ok");
+  $("add-group-deck-modal")?.classList.add("hidden");
+  showGroupToast(`"${cleanName}" added!`);
   await loadGroupDetails(selectedGroupId);
 }
 
 $("btn-add-personal-group-deck")?.addEventListener("click", async () => {
   const deckId = $("group-import-personal-deck")?.value || "";
   if (!deckId) {
-    setStatus($("group-decks-status"), "Select a personal deck first.", "err");
+    setStatus($("add-group-deck-status"), "Select a personal deck first.", "err");
     return;
   }
   const d = myDecks.find((x) => String(x.id) === String(deckId));
@@ -1348,7 +1413,7 @@ $("btn-add-custom-group-deck")?.addEventListener("click", async () => {
   const inp = $("group-custom-deck-name");
   const name = (inp?.value || "").trim();
   if (!name) {
-    setStatus($("group-decks-status"), "Enter a deck name.", "err");
+    setStatus($("add-group-deck-status"), "Enter a deck name.", "err");
     return;
   }
   inp.value = "";
