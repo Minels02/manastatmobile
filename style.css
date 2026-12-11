@@ -1966,7 +1966,7 @@ input[type="date"] {
   left: 12px;
   right: 12px;
   bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 8px);
-  z-index: 35;
+  z-index: 42;
   display: flex;
   align-items: center;
   justify-content: space-between;
