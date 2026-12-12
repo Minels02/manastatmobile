@@ -745,17 +745,32 @@
       <!-- TAB 3: SEARCH (INSTAGRAM-STYLE PLAYERS & PUBLIC DECKS) -->
       <section id="tab-search" class="tab-panel">
         <div id="search-main-view" class="card">
-          <div class="search-ig-bar">
-            <svg class="search-ig-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="7"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input
-              id="global-search-input"
-              type="text"
-              placeholder="Search players or public decks..."
-              autocomplete="off"
-            />
+          <div class="search-bar-row">
+            <div class="search-ig-bar">
+              <svg class="search-ig-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                id="global-search-input"
+                type="text"
+                placeholder="Search players..."
+                autocomplete="off"
+              />
+            </div>
+        
+            <button
+              type="button"
+              id="btn-toggle-card-filters"
+              class="search-filter-toggle-btn hidden"
+              aria-label="Toggle card filters"
+              title="Filters"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span id="scf-active-dot" class="scf-active-dot hidden"></span>
+            </button>
           </div>
 
           <div class="search-mode-tabs">
