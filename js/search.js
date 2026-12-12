@@ -8,6 +8,35 @@ let publicProfileWishlist = [];
 let publicProfileCardsTab = "showcase";
 let publicDeckReturnTarget = "search";
 let activeWishlistCardList = [];
+let cardFiltersOpen = true;
+let activeSearchCard = null;
+let activeSearchCardPrints = [];
+let activeSearchCardFace = 0;
+
+function hasActiveCardFilters() {
+  const hasColors = document.querySelectorAll("#scf-colors .scf-color-btn.active").length > 0;
+  return Boolean(
+    hasColors ||
+    $("scf-type")?.value ||
+    $("scf-rarity")?.value ||
+    ($("scf-keywords")?.value || "").trim() ||
+    ($("scf-cmc")?.value || "").trim() ||
+    ($("scf-set")?.value || "").trim()
+  );
+}
+
+function syncCardFiltersVisibility() {
+  const isCards = searchMode === "cards";
+  $("btn-toggle-card-filters")?.classList.toggle("hidden", !isCards);
+  $("btn-toggle-card-filters")?.classList.toggle("active", isCards && cardFiltersOpen);
+  $("scf-active-dot")?.classList.toggle("hidden", !hasActiveCardFilters());
+  $("search-card-filters")?.classList.toggle("hidden", !isCards || !cardFiltersOpen);
+}
+
+$("btn-toggle-card-filters")?.addEventListener("click", () => {
+  cardFiltersOpen = !cardFiltersOpen;
+  syncCardFiltersVisibility();
+});
 
 function getRecentProfiles() {
   try {
@@ -234,7 +263,7 @@ function updateSearchDeckFiltersUi() {
   const filtersBox = $("search-deck-filters");
   const fmtSel = $("search-deck-format-select");
   const cmdInp = $("search-deck-commander-input");
-  const cardFilters = $("search-card-filters");
+  const cardFilters = syncCardFiltersVisibility();
   const cardsGrid = $("search-cards-grid");
   const loadMoreBtn = $("btn-scf-load-more");
   const resultsList = $("global-search-results");
@@ -275,6 +304,7 @@ async function initSearchTab() {
   $("public-profile-view")?.classList.add("hidden");
   $("public-deck-view")?.classList.add("hidden");
   $("search-main-view")?.classList.remove("hidden");
+  $("search-card-detail-view")?.classList.add("hidden");
   updateSearchDeckFiltersUi();
   await runGlobalSearch();
 }
@@ -688,108 +718,172 @@ function renderSearchedCardFace() {
   }
 }
 
-window.openSearchedCardDetail = async function (idx) {
-  const sc = searchCardResults[idx];
-  if (!sc) return;
+function renderActiveSearchCardView(card) {
+  if (!card) return;
+  activeSearchCard = card;
+  activeSearchCardFace = 0;
 
-  activeSearchedScryfallCard = sc;
-  activeSearchedFaceIdx = 0;
-  renderSearchedCardFace();
+  const isDfc = Array.isArray(card.card_faces) && card.card_faces.length >= 2 && card.card_faces[0].image_uris;
+  const imgUrl = isDfc
+    ? card.card_faces[0].image_uris?.normal || ""
+    : card.image_uris?.normal || card.card_faces?.[0]?.image_uris?.normal || "";
 
-  const rar = sc.rarity ? sc.rarity.charAt(0).toUpperCase() + sc.rarity.slice(1) : "";
-  const year = sc.released_at ? sc.released_at.slice(0, 4) : "";
-  if ($("scd-meta")) {
-    $("scd-meta").textContent = [
-      sc.set ? `[${sc.set.toUpperCase()}]` : "",
-      sc.set_name || "",
-      sc.collector_number ? `#${sc.collector_number}` : "",
-      rar,
-      sc.artist ? `Art: ${sc.artist}` : "",
-      year,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  if ($("scd-img")) $("scd-img").src = imgUrl;
+  $("btn-scd-flip")?.classList.toggle("hidden", !isDfc);
+
+  const setCode = (card.set || "").toUpperCase();
+  if ($("scd-top-set-badge")) $("scd-top-set-badge").textContent = `${setCode} #${card.collector_number || ""}`;
+  if ($("scd-name")) $("scd-name").textContent = card.name || "Card";
+  if ($("scd-mana")) {
+    const manaStr = card.mana_cost || (card.card_faces || []).map((f) => f.mana_cost).filter(Boolean).join(" // ");
+    $("scd-mana").innerHTML = typeof renderManaPipsHtml === "function" ? renderManaPipsHtml(manaStr) : escapeHtml(manaStr);
   }
+  if ($("scd-type")) $("scd-type").textContent = card.type_line || "";
+  if ($("scd-meta")) $("scd-meta").textContent = `${card.set_name || setCode} · #${card.collector_number || "—"}`;
 
+  // Prezzi
+  const p = card.prices || {};
   if ($("scd-prices")) {
-    const pEur = sc.prices?.eur ? `€ ${Number(sc.prices.eur).toFixed(2)}` : "—";
-    const pFoil = sc.prices?.eur_foil ? `€ ${Number(sc.prices.eur_foil).toFixed(2)}` : "—";
-    const pUsd = sc.prices?.usd ? `$ ${Number(sc.prices.usd).toFixed(2)}` : "—";
     $("scd-prices").innerHTML = `
-      <div class="wl-price-box"><div class="wl-price-lbl">EUR</div><div class="wl-price-val">${pEur}</div></div>
-      <div class="wl-price-box"><div class="wl-price-lbl">EUR Foil</div><div class="wl-price-val">${pFoil}</div></div>
-      <div class="wl-price-box"><div class="wl-price-lbl">USD</div><div class="wl-price-val">${pUsd}</div></div>
+      <div class="wishlist-price-box"><span>EUR</span><strong>${p.eur ? `€${p.eur}` : "—"}</strong></div>
+      <div class="wishlist-price-box"><span>EUR Foil</span><strong>${p.eur_foil ? `€${p.eur_foil}` : "—"}</strong></div>
+      <div class="wishlist-price-box"><span>USD</span><strong>${p.usd ? `$${p.usd}` : "—"}</strong></div>
     `;
   }
 
+  // Link Cardmarket
   const cmBtn = $("btn-scd-cardmarket");
   if (cmBtn) {
     cmBtn.href =
-      sc.purchase_uris?.cardmarket ||
-      `https://www.cardmarket.com/en/Magic/Products/Search?searchString=${encodeURIComponent(sc.name || "")}`;
+      card.purchase_uris?.cardmarket ||
+      `https://www.cardmarket.com/en/Magic/Products/Search?searchString=${encodeURIComponent(card.name || "")}`;
   }
 
-  const legBox = $("scd-legalities");
-  if (legBox) {
-    const formats = [
-      ["commander", "Commander"],
-      ["standard", "Standard"],
-      ["modern", "Modern"],
-      ["pioneer", "Pioneer"],
-      ["pauper", "Pauper"],
-      ["legacy", "Legacy"],
-      ["vintage", "Vintage"],
-      ["brawl", "Brawl"],
-    ];
-    const legs = sc.legalities || {};
-    legBox.innerHTML = formats
-      .map(([key, label]) => {
-        const st = String(legs[key] || "not_legal").toLowerCase();
-        const txt = st === "legal" ? "Legal" : st === "banned" ? "Banned" : st === "restricted" ? "Restr." : "No";
-        return `
-          <div class="scd-leg-pill">
-            <span>${label}</span>
-            <span class="scd-leg-badge ${escapeHtml(st)}">${txt}</span>
-          </div>
-        `;
+  // Testo Oracle & Flavor
+  const oracle =
+    card.oracle_text ||
+    (card.card_faces || []).map((f) => `${f.name}:\n${f.oracle_text || ""}`).join("\n---\n");
+  if ($("scd-oracle")) $("scd-oracle").textContent = oracle || "No oracle text.";
+
+  const flavor = card.flavor_text || (card.card_faces || []).map((f) => f.flavor_text).filter(Boolean).join("\n");
+  if ($("scd-flavor")) {
+    $("scd-flavor").textContent = flavor || "";
+    $("scd-flavor").classList.toggle("hidden", !flavor);
+  }
+
+  // Info extra
+  if ($("scd-extra-info")) {
+    const rarityLabel = card.rarity ? card.rarity.charAt(0).toUpperCase() + card.rarity.slice(1) : "—";
+    $("scd-extra-info").innerHTML = `
+      <div class="scd-extra-item"><span class="scd-extra-label">Artist</span>${escapeHtml(card.artist || "—")}</div>
+      <div class="scd-extra-item"><span class="scd-extra-label">Rarity</span>${escapeHtml(rarityLabel)}</div>
+      <div class="scd-extra-item"><span class="scd-extra-label">Released</span>${escapeHtml(card.released_at || "—")}</div>
+      <div class="scd-extra-item"><span class="scd-extra-label">Collector #</span>${escapeHtml(card.collector_number || "—")}</div>
+    `;
+  }
+
+  // Legalità
+  if ($("scd-legalities")) {
+    const fmts = ["standard", "pioneer", "modern", "legacy", "vintage", "commander", "pauper", "brawl"];
+    const legs = card.legalities || {};
+    $("scd-legalities").innerHTML = fmts
+      .map((f) => {
+        const st = legs[f] || "not_legal";
+        const label = st.replace("_", " ");
+        return `<div class="scd-leg-pill"><span>${f.charAt(0).toUpperCase() + f.slice(1)}</span><span class="scd-leg-badge ${escapeHtml(st)}">${escapeHtml(label)}</span></div>`;
       })
       .join("");
   }
+}
 
-  if ($("scd-col-finish")) $("scd-col-finish").value = "nonfoil";
-  if ($("scd-col-qty")) $("scd-col-qty").value = "1";
-  if ($("scd-deck-qty")) $("scd-deck-qty").value = "1";
-  setStatus($("scd-status"), "");
-  if (!myBinders.length && currentUser && typeof loadUserBinders === "function") {
-    await loadUserBinders();
-  }
-  const binderSel = $("scd-col-binder");
-  if (binderSel) {
-    binderSel.innerHTML =
-      `<option value="">No Binder</option>` +
-      myBinders
-        .map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name || "Binder")}</option>`)
-        .join("");
-  }
-  if (!myDecks.length && currentUser) {
-    await loadDecks();
-  }
-  const deckSel = $("scd-deck-select");
-  if (deckSel) {
-    if (myDecks.length) {
-      deckSel.innerHTML = myDecks
-        .map(
-          (d) =>
-            `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name || "Untitled")} (${escapeHtml(getDeckFormatLabel(d))})</option>`
-        )
-        .join("");
-    } else {
-      deckSel.innerHTML = `<option value="">No decks found</option>`;
+async function loadAllPrintingsForSearchCard(card) {
+  const listEl = $("scd-prints-list");
+  const countEl = $("scd-prints-count");
+  if (!listEl) return;
+
+  listEl.innerHTML = `<p class="muted" style="margin:0;font-size:12px;">Loading all printings...</p>`;
+  if (countEl) countEl.textContent = "";
+
+  try {
+    const uri = card.prints_search_uri
+      ? card.prints_search_uri
+      : `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`!"${card.name}"`)}&unique=prints&order=released&dir=desc`;
+    const resp = await fetch(uri);
+    if (!resp.ok) throw new Error("Failed");
+    const json = await resp.json();
+    activeSearchCardPrints = json.data || [];
+
+    if (countEl) countEl.textContent = `(${activeSearchCardPrints.length})`;
+    if (!activeSearchCardPrints.length) {
+      listEl.innerHTML = `<p class="muted" style="margin:0;font-size:12px;">No other printings found.</p>`;
+      return;
     }
-  }
 
-  $("search-card-detail-modal")?.classList.remove("hidden");
+    renderSearchCardPrintsList();
+  } catch {
+    listEl.innerHTML = `<p class="muted" style="margin:0;font-size:12px;">Could not load printings.</p>`;
+  }
+}
+
+function renderSearchCardPrintsList() {
+  const listEl = $("scd-prints-list");
+  if (!listEl) return;
+  const curId = activeSearchCard?.id || "";
+
+  listEl.innerHTML = activeSearchCardPrints
+    .map((p, idx) => {
+      const code = (p.set || "").toLowerCase();
+      const eur = p.prices?.eur ? `€${p.prices.eur}` : (p.prices?.eur_foil ? `✨€${p.prices.eur_foil}` : "—");
+      const isActive = p.id === curId;
+      return `
+        <button type="button" class="scd-print-row ${isActive ? "active" : ""}" onclick="selectSearchCardPrinting(${idx})">
+          <div class="scd-print-left">
+            <img class="scd-print-set-icon" src="https://svgs.scryfall.io/sets/${encodeURIComponent(code)}.svg" alt="" onerror="this.style.display='none'" />
+            <div style="min-width:0;">
+              <div class="scd-print-name">${escapeHtml(p.set_name || code.toUpperCase())}</div>
+              <div class="scd-print-sub">${escapeHtml(code.toUpperCase())} #${escapeHtml(p.collector_number || "")} · ${escapeHtml(p.released_at || "")}</div>
+            </div>
+          </div>
+          <span class="scd-print-price">${escapeHtml(eur)}</span>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+window.selectSearchCardPrinting = function (idx) {
+  const picked = activeSearchCardPrints[idx];
+  if (!picked) return;
+  renderActiveSearchCardView(picked);
+  renderSearchCardPrintsList();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 };
+
+window.openSearchedCardDetail = function (idx) {
+  const card = searchCardResults[idx];
+  if (!card) return;
+
+  $("search-main-view")?.classList.add("hidden");
+  $("public-profile-view")?.classList.add("hidden");
+  $("public-deck-view")?.classList.add("hidden");
+  $("search-card-detail-view")?.classList.remove("hidden");
+
+  renderActiveSearchCardView(card);
+  loadAllPrintingsForSearchCard(card);
+  window.scrollTo({ top: 0, behavior: "instant" });
+};
+
+$("btn-back-from-card-detail")?.addEventListener("click", () => {
+  $("search-card-detail-view")?.classList.add("hidden");
+  $("search-main-view")?.classList.remove("hidden");
+});
+
+$("btn-scd-flip")?.addEventListener("click", () => {
+  if (!activeSearchCard?.card_faces?.length) return;
+  activeSearchCardFace = activeSearchCardFace === 0 ? 1 : 0;
+  const url = activeSearchCard.card_faces[activeSearchCardFace]?.image_uris?.normal || "";
+  if (url && $("scd-img")) $("scd-img").src = url;
+});
 
 $("btn-scd-flip")?.addEventListener("click", () => {
   activeSearchedFaceIdx += 1;
