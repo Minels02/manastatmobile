@@ -1015,3 +1015,14 @@ async function resolveDeckArtwork(deck) {
   return "";
 }
 
+document.addEventListener(
+  "touchmove",
+  (e) => {
+    const openModal = document.querySelector(".proposal-overlay:not(.hidden)");
+    if (!openModal) return;
+    if (!e.target.closest(".proposal-card")) {
+      e.preventDefault();
+    }
+  },
+  { passive: false }
+);
