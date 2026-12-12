@@ -960,11 +960,10 @@ function renderGroupLeaderboards(playerLb, deckLb) {
             ${bgHtml}
             <span class="lb-rank ${rankCls}" style="position:relative;z-index:1;">#${i + 1}</span>
             <div class="lb-main" style="position:relative;z-index:1;">
-              <div class="grp-deck-lb-name">${escapeHtml(r.name)}</div>
+              <div class="grp-deck-lb-name">${escapeHtml(r.name)} ${streakHtml}</div>
               <div class="grp-deck-lb-meta">
                 <span>${ownerName ? `${escapeHtml(ownerName)} · ` : ""}${r.wins}W / ${r.matches}M</span>
                 ${fmtHtml}
-                ${streakHtml}
               </div>
               <div class="lb-bar-wrap"><div class="lb-bar-fill" style="width:${Math.min(100, Math.round(r.winrate))}%;background:${wrColor};"></div></div>
             </div>
@@ -1134,8 +1133,41 @@ window.deleteGroupMatch = async function (matchId) {
 };
 
 // ---- LOG NEW MATCH MODAL ----
-function getActiveDecksForMember(userId) {
+function populateLogMatchFormats() {
+  const sel = $("log-match-format");
+  if (!sel) return;
+
   const active = groupDecks.filter((d) => !d.archived_at);
+  const formats = Array.from(
+    new Set(active.map((d) => d.resolvedFormat || "Unspecified").filter(Boolean))
+  ).sort((a, b) => {
+    if (a === "Unspecified") return 1;
+    if (b === "Unspecified") return -1;
+    return a.localeCompare(b);
+  });
+
+  sel.innerHTML =
+    `<option value="ALL">All Formats</option>` +
+    formats.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join("");
+
+  if (groupFormatFilter !== "ALL" && formats.includes(groupFormatFilter)) {
+    sel.value = groupFormatFilter;
+  } else if (formats.length === 1) {
+    sel.value = formats[0];
+  } else {
+    sel.value = "ALL";
+  }
+}
+
+$("log-match-format")?.addEventListener("change", () => {
+  renderGroupPlayers();
+});
+
+function getActiveDecksForMember(userId, chosenFormat = "ALL") {
+  let active = groupDecks.filter((d) => !d.archived_at);
+  if (chosenFormat && chosenFormat !== "ALL") {
+    active = active.filter((d) => (d.resolvedFormat || "Unspecified") === chosenFormat);
+  }
   const owned = active.filter((d) => {
     const owner = d.owner_id ?? d.user_id ?? null;
     return owner && String(owner) === String(userId);
@@ -1152,12 +1184,15 @@ function renderGroupPlayers() {
     return;
   }
 
+  const chosenFormat = $("log-match-format")?.value || "ALL";
+  const fmtHint = chosenFormat !== "ALL" ? `${chosenFormat} ` : "";
+
   box.innerHTML = groupMembers
     .map((m, idx) => {
-      const memberDecks = getActiveDecksForMember(m.user_id);
+      const memberDecks = getActiveDecksForMember(m.user_id, chosenFormat);
       const deckOpts = memberDecks.length
         ? memberDecks.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join("")
-        : `<option value="" disabled>No decks assigned to ${escapeHtml(m.name)}</option>`;
+        : `<option value="" disabled>No ${escapeHtml(fmtHint)}decks for ${escapeHtml(m.name)}</option>`;
 
       return `
         <div class="player-box">
@@ -1187,6 +1222,7 @@ function openLogGroupMatchModal() {
   }
   if ($("group-notes")) $("group-notes").value = "";
   setStatus($("group-status"), "");
+  populateLogMatchFormats();
   renderGroupPlayers();
   $("log-group-match-modal")?.classList.remove("hidden");
 }
@@ -1275,13 +1311,34 @@ $("btn-save-group-match")?.addEventListener("click", async () => {
 function renderGroupDecksSection() {
   const sel = $("group-import-personal-deck");
   if (sel) {
-    sel.innerHTML =
-      `<option value="">— Select personal deck —</option>` +
-      myDecks
-        .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name || "Untitled")} (${escapeHtml(getDeckFormatLabel(d))})</option>`)
-        .join("");
-  }
+    const myActiveGroupDecks = groupDecks.filter(
+      (d) =>
+        !d.archived_at &&
+        String(d.owner_id ?? d.user_id ?? "") === String(currentUser?.id || "")
+    );
+    const existingIds = new Set(
+      myActiveGroupDecks.map((d) => String(d.deck_id || "")).filter(Boolean)
+    );
+    const existingNames = new Set(
+      myActiveGroupDecks.map((d) => String(d.name || "").trim().toLowerCase()).filter(Boolean)
+    );
 
+    const availableDecks = myDecks.filter((d) => {
+      const idMatch = existingIds.has(String(d.id));
+      const nameMatch = existingNames.has(String(d.name || "").trim().toLowerCase());
+      return !idMatch && !nameMatch;
+    });
+
+    if (!availableDecks.length) {
+      sel.innerHTML = `<option value="" disabled selected>All your decks are already in this group</option>`;
+    } else {
+      sel.innerHTML =
+        `<option value="">— Select personal deck —</option>` +
+        availableDecks
+          .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name || "Untitled")} (${escapeHtml(getDeckFormatLabel(d))})</option>`)
+          .join("");
+    }
+  }
   const listEl = $("group-decks-list");
   if (!listEl) return;
   const activeDecks = groupDecks.filter((d) => !d.archived_at);
