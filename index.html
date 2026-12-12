@@ -988,6 +988,91 @@
             <div id="pub-deck-cards-list" class="deck-cards-grouped"></div>
           </div>
         </div>
+
+        <!-- SUB-VIEW: SEARCH CARD DETAIL PAGE -->
+        <div id="search-card-detail-view" class="hidden">
+          <div class="scd-topbar">
+            <button type="button" id="btn-back-from-card-detail" class="btn small">← Back</button>
+            <span id="scd-top-set-badge" class="grp-m-fmt-pill subtle"></span>
+          </div>
+
+          <div class="card scd-page-card">
+            <div class="scd-hero-row">
+              <div class="scd-img-stage">
+                <img id="scd-img" src="" alt="Card" class="scd-img" />
+                <button type="button" id="btn-scd-flip" class="scd-flip-btn hidden">↻ Flip</button>
+              </div>
+
+              <div class="scd-side-actions">
+                <button
+                  type="button"
+                  id="btn-scd-open-col-modal"
+                  class="scd-icon-action-btn"
+                  title="Add to Collection"
+                  aria-label="Add to Collection"
+                >
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                    <path d="M17.5 14v7M14 17.5h7" stroke="#4ade80" stroke-width="2.4"></path>
+                  </svg>
+                  <span>Collection</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="btn-scd-open-deck-modal"
+                  class="scd-icon-action-btn"
+                  title="Add to Deck"
+                  aria-label="Add to Deck"
+                >
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="3" width="12" height="16" rx="2"></rect>
+                    <path d="M8 3V2a1 1 0 0 1 1-1h10a2 2 0 0 1 2 2v12"></path>
+                    <path d="M17.5 15v6M14.5 18h6" stroke="#60a5fa" stroke-width="2.4"></path>
+                  </svg>
+                  <span>Deck</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="scd-header">
+              <h3 id="scd-name">Card</h3>
+              <div id="scd-mana" class="deck-card-mana"></div>
+            </div>
+            <p id="scd-type" class="scd-sub"></p>
+            <p id="scd-meta" class="scd-sub muted"></p>
+
+            <div id="scd-prices" class="wishlist-prices-grid"></div>
+
+            <a id="btn-scd-cardmarket" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-cardmarket">
+              Open on Cardmarket ↗
+            </a>
+
+            <div id="scd-oracle" class="card-oracle-box"></div>
+            <p id="scd-flavor" class="scd-flavor hidden"></p>
+
+            <div class="scd-section">
+              <div class="scd-section-title">Card Info</div>
+              <div id="scd-extra-info" class="scd-extra-grid"></div>
+            </div>
+
+            <div class="scd-section">
+              <div class="scd-section-title">
+                All Printings <span id="scd-prints-count" class="muted"></span>
+              </div>
+              <div id="scd-prints-list" class="scd-prints-list">
+                <p class="muted" style="margin:0;font-size:12px;">Loading printings...</p>
+              </div>
+            </div>
+
+            <div class="scd-section">
+              <div class="scd-section-title">Legality</div>
+              <div id="scd-legalities" class="scd-legalities-grid"></div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 4: COLLECTION -->
@@ -1399,65 +1484,58 @@
         </div>
       </section>
 
-      <!-- MODAL: SEARCH CARD DETAIL -->
-      <div id="search-card-detail-modal" class="proposal-overlay hidden">
-        <div class="proposal-card modal-scroll-card scd-modal">
-          <div class="scd-img-wrap">
-            <img id="scd-img" src="" alt="Card" class="scd-img" />
-            <button type="button" id="btn-scd-flip" class="scd-flip-btn hidden">↻ Flip</button>
-          </div>
+      <!-- MODAL: ADD SEARCHED CARD TO COLLECTION -->
+      <div id="scd-add-col-modal" class="proposal-overlay hidden">
+        <div class="proposal-card">
+          <h3 style="margin:0 0 4px;">Add to Collection</h3>
+          <p id="scd-col-modal-sub" class="muted" style="margin:0 0 12px;font-size:12px;"></p>
 
-          <div class="scd-header">
-            <h3 id="scd-name">Card</h3>
-            <div id="scd-mana" class="deck-card-mana"></div>
-          </div>
-          <p id="scd-type" class="scd-sub"></p>
-          <p id="scd-meta" class="scd-sub muted"></p>
-
-          <div id="scd-prices" class="wishlist-prices-grid"></div>
-
-          <a id="btn-scd-cardmarket" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-cardmarket">
-            Open on Cardmarket ↗
-          </a>
-
-          <div id="scd-oracle" class="card-oracle-box"></div>
-          <p id="scd-flavor" class="scd-flavor hidden"></p>
-
-          <div class="scd-section">
-            <div class="scd-section-title">Legality</div>
-            <div id="scd-legalities" class="scd-legalities-grid"></div>
-          </div>
-
-          <div class="scd-section">
-            <div class="scd-section-title">Add to Collection</div>
-            <div class="scd-grid-2">
-              <select id="scd-col-finish" aria-label="Finish">
+          <div class="scd-grid-2">
+            <div>
+              <label for="scd-col-finish">Finish</label>
+              <select id="scd-col-finish">
                 <option value="nonfoil">Non-Foil</option>
                 <option value="foil">✨ Foil</option>
               </select>
-              <select id="scd-col-binder" aria-label="Binder">
+            </div>
+            <div>
+              <label for="scd-col-binder">Binder</label>
+              <select id="scd-col-binder">
                 <option value="">No Binder</option>
               </select>
             </div>
-            <div class="scd-qty-btn-row">
-              <input id="scd-col-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-col" class="btn primary">+ Add to Collection</button>
-            </div>
           </div>
 
-          <div class="scd-section">
-            <div class="scd-section-title">Add to Deck</div>
-            <select id="scd-deck-select" class="scd-full-select" aria-label="Select Deck">
-              <option value="">— Select deck —</option>
-            </select>
-            <div class="scd-qty-btn-row">
-              <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Quantity" />
-              <button type="button" id="btn-scd-add-deck" class="btn primary">+ Add to Deck</button>
-            </div>
-          </div>
+          <label for="scd-col-qty" style="margin-top:8px;">Quantity</label>
+          <input id="scd-col-qty" type="number" min="1" value="1" inputmode="numeric" />
 
-          <p id="scd-status" class="status"></p>
-          <button id="btn-close-scd" type="button" class="btn" style="width:100%;margin-top:6px;">Close</button>
+          <p id="scd-col-status" class="status"></p>
+          <div class="proposal-actions" style="margin-top:10px;">
+            <button type="button" id="btn-close-scd-col-modal" class="btn">Cancel</button>
+            <button type="button" id="btn-scd-add-col" class="btn primary">Add</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL: ADD SEARCHED CARD TO DECK -->
+      <div id="scd-add-deck-modal" class="proposal-overlay hidden">
+        <div class="proposal-card">
+          <h3 style="margin:0 0 4px;">Add to Deck</h3>
+          <p id="scd-deck-modal-sub" class="muted" style="margin:0 0 12px;font-size:12px;"></p>
+
+          <label for="scd-deck-select">Deck</label>
+          <select id="scd-deck-select">
+            <option value="">— Select deck —</option>
+          </select>
+
+          <label for="scd-deck-qty" style="margin-top:8px;">Quantity</label>
+          <input id="scd-deck-qty" type="number" min="1" value="1" inputmode="numeric" />
+
+          <p id="scd-deck-status" class="status"></p>
+          <div class="proposal-actions" style="margin-top:10px;">
+            <button type="button" id="btn-close-scd-deck-modal" class="btn">Cancel</button>
+            <button type="button" id="btn-scd-add-deck" class="btn primary">Add</button>
+          </div>
         </div>
       </div>
 
