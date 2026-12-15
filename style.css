@@ -4911,3 +4911,59 @@ body:has(.proposal-overlay:not(.hidden)) {
     rgba(168, 85, 247, 0.16)
   );
 }
+/* ---- EXPANSION SUBSET GROUPS (ACCORDION) ---- */
+.col-set-group {
+  margin-bottom: 10px;
+}
+
+.col-set-group .col-set-card.is-group-parent {
+  margin-bottom: 0;
+}
+
+.col-set-group.is-open .col-set-card.is-group-parent {
+  border-color: #3b82f6;
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+
+.col-set-group-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.col-set-subcount {
+  font-size: 11px;
+  font-weight: 600;
+  color: #60a5fa;
+}
+
+.col-set-group-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.col-set-caret {
+  font-size: 13px;
+  color: #93c5fd;
+  line-height: 1;
+}
+
+.col-set-children {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 14px;
+  border-left: 2px solid rgba(59, 130, 246, 0.35);
+}
+
+.col-set-card.is-child {
+  min-height: 50px;
+  padding: 11px 12px;
+  margin-bottom: 0;
+  background: #141822;
+}
