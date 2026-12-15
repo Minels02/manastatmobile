@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=42" />
+  <link rel="stylesheet" href="style.css?v=43" />
 </head>
 <body>
   <div id="app">
@@ -1624,8 +1624,109 @@
             <button id="btn-close-settings" type="button" class="btn small">✕</button>
           </div>
           <div style="display: flex; flex-direction: column; gap: 10px;">
+            <button id="btn-open-edit-profile" type="button" class="btn primary" style="margin: 0;">Edit Profile</button>
             <button id="btn-logout" type="button" class="btn profile-logout-btn" style="margin: 0;">Sign Out</button>
           </div>
+        </div>
+      </div>
+
+      <!-- MODAL: EDIT PROFILE -->
+      <div id="edit-profile-modal" class="proposal-overlay hidden">
+        <div class="proposal-card modal-scroll-card">
+          <div class="decks-list-header" style="margin-bottom: 12px;">
+            <h2 style="margin: 0;">Edit Profile</h2>
+            <button id="btn-close-edit-profile" type="button" class="btn small">✕</button>
+          </div>
+
+          <div class="edit-prof-avatar-row">
+            <div id="edit-prof-avatar-preview" class="profile-avatar">?</div>
+            <div class="edit-prof-avatar-actions">
+              <input id="edit-prof-avatar-file" type="file" accept="image/*" class="hidden" />
+              <button id="btn-edit-prof-upload" type="button" class="btn small">Upload Photo</button>
+              <button id="btn-edit-prof-remove-avatar" type="button" class="deck-delete-btn hidden">Remove</button>
+            </div>
+          </div>
+
+          <label for="edit-prof-nickname">Nickname</label>
+          <input id="edit-prof-nickname" type="text" maxlength="40" placeholder="Your nickname" autocomplete="off" />
+
+          <label for="edit-prof-bio">Bio</label>
+          <textarea
+            id="edit-prof-bio"
+            class="import-textarea"
+            rows="4"
+            maxlength="300"
+            style="min-height: 92px; font-family: inherit;"
+            placeholder="Write something about yourself..."
+          ></textarea>
+
+          <p id="edit-prof-status" class="status"></p>
+          <div class="proposal-actions">
+            <button id="btn-cancel-edit-profile" type="button" class="btn">Cancel</button>
+            <button id="btn-save-edit-profile" type="button" class="btn primary">Save</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL: SHOWCASE CARD PICKER -->
+      <div id="showcase-picker-modal" class="proposal-overlay hidden">
+        <div class="proposal-card modal-scroll-card">
+          <div class="decks-list-header" style="margin-bottom: 10px;">
+            <h2 id="showcase-picker-title" style="margin: 0;">Showcase Slot</h2>
+            <button id="btn-close-showcase-picker" type="button" class="btn small">✕</button>
+          </div>
+
+          <!-- Step 1: Search Scryfall -->
+          <div id="showcase-search-step">
+            <div class="deck-search-row">
+              <input
+                id="showcase-search-input"
+                type="text"
+                placeholder="Search card on Scryfall..."
+                autocomplete="off"
+              />
+              <button id="btn-showcase-search" type="button" class="btn primary small">Search</button>
+            </div>
+            <div id="showcase-search-results" class="deck-search-grid"></div>
+          </div>
+
+          <!-- Step 2: Printing & Foil Picker -->
+          <div id="showcase-card-picker" class="hidden">
+            <div class="card-detail-top">
+              <div id="showcase-preview-wrap" class="card-detail-img-wrap showcase-preview-wrap">
+                <img id="showcase-preview-img" src="" alt="Card" class="card-preview-img" />
+                <span id="showcase-preview-foil-badge" class="col-foil-overlay-badge hidden">✨ FOIL</span>
+              </div>
+              <div class="card-detail-head">
+                <h3 id="showcase-card-name">Card</h3>
+                <label for="showcase-finish-select" style="margin-top: 6px;">Finish</label>
+                <select id="showcase-finish-select">
+                  <option value="nonfoil">Non-Foil</option>
+                  <option value="foil">✨ Foil</option>
+                </select>
+              </div>
+            </div>
+
+            <label for="showcase-edition-select">Edition / Printing</label>
+            <select id="showcase-edition-select">
+              <option value="">Loading printings...</option>
+            </select>
+
+            <div class="proposal-actions" style="margin-top: 12px;">
+              <button id="btn-showcase-picker-back" type="button" class="btn">Change Card</button>
+              <button id="btn-showcase-picker-save" type="button" class="btn primary">Save Slot</button>
+            </div>
+          </div>
+
+          <p id="showcase-picker-status" class="status"></p>
+          <button
+            id="btn-showcase-remove-slot"
+            type="button"
+            class="btn profile-logout-btn hidden"
+            style="margin: 10px 0 0;"
+          >
+            Remove from Showcase
+          </button>
         </div>
       </div>
 
@@ -1663,7 +1764,7 @@
   <script src="js/groups.js?v=39"></script>
   <script src="js/search.js?v=39"></script>
   <script src="js/collection.js?v=38"></script>
-  <script src="js/profile.js?v=38"></script>
+  <script src="js/profile.js?v=39"></script>
   <script src="js/scanner.js?v=38"></script>
   <script src="js/init.js?v=38"></script>
 </body>
