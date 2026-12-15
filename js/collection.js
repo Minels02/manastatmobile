@@ -20,7 +20,92 @@ let colAddSearchResults = [];
 let colAddSearchTimer = null;
 let colAddPrints = [];
 let colAddSelectedPrint = null;
+const SCRYFALL_SETS_CACHE_KEY = "lotusstat_scryfall_sets_v1";
+const SCRYFALL_SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+let scryfallSetsMeta = null; // { [CODE]: { parent: "EOE", name: "Edge of Eternities" } }
+let scryfallSetsLoading = false;
+const colExpandedSetGroups = new Set();
 
+function loadScryfallSetsMetaFromStorage() {
+  if (scryfallSetsMeta) return scryfallSetsMeta;
+  try {
+    const raw = localStorage.getItem(SCRYFALL_SETS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.ts && Date.now() - parsed.ts < SCRYFALL_SETS_TTL_MS && parsed.map) {
+      scryfallSetsMeta = parsed.map;
+      return scryfallSetsMeta;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+async function ensureScryfallSetsMeta() {
+  if (loadScryfallSetsMetaFromStorage() || scryfallSetsLoading) return;
+  scryfallSetsLoading = true;
+  try {
+    const resp = await fetch("https://api.scryfall.com/sets");
+    if (!resp.ok) return;
+    const json = await resp.json();
+    const map = {};
+    for (const s of json.data || []) {
+      const code = String(s.code || "").toUpperCase();
+      if (!code) continue;
+      map[code] = {
+        parent: s.parent_set_code ? String(s.parent_set_code).toUpperCase() : "",
+        name: s.name || code,
+      };
+    }
+    scryfallSetsMeta = map;
+    try {
+      localStorage.setItem(SCRYFALL_SETS_CACHE_KEY, JSON.stringify({ ts: Date.now(), map }));
+    } catch {
+      // ignore quota errors
+    }
+    if (colViewTab === "sets" && !colActiveSetCode && !colActiveBinderId) {
+      renderCollectionList();
+    }
+  } catch {
+    // fallback heuristic will still group sets by name
+  } finally {
+    scryfallSetsLoading = false;
+  }
+}
+
+function getBaseSetNameFallback(name) {
+  return String(name || "")
+    .replace(/\s*:\s*.*$/, "")
+    .replace(/\s+(Commander|Promos?|Art Series|Tokens?|Minigames|Front Cards|Substitute Cards)$/i, "")
+    .trim();
+}
+
+function resolveSetGroupRoot(code, name, allByCode) {
+  const meta = loadScryfallSetsMetaFromStorage();
+  if (meta && meta[code]) {
+    let cur = code;
+    for (let i = 0; i < 3; i++) {
+      const p = meta[cur]?.parent;
+      if (!p || p === cur) break;
+      cur = p;
+    }
+    const rootName = meta[cur]?.name || allByCode.get(cur)?.name || getBaseSetNameFallback(name);
+    return { key: cur, code: cur, name: rootName };
+  }
+
+  const baseName = getBaseSetNameFallback(name) || name || code;
+  return { key: `NAME:${baseName.toLowerCase()}`, code, name: baseName };
+}
+
+window.toggleCollectionSetGroup = function (groupKey) {
+  if (colExpandedSetGroups.has(groupKey)) {
+    colExpandedSetGroups.delete(groupKey);
+  } else {
+    colExpandedSetGroups.add(groupKey);
+  }
+  renderCollectionList();
+};
 function showColLiveToast(msg) {
   let el = document.getElementById("col-live-toast");
   if (!el) {
@@ -137,6 +222,7 @@ async function loadUserCollection() {
   syncCollectionFloatingBar();
   renderCollectionList();
   subscribeCollectionRealtime();
+  ensureScryfallSetsMeta();
 }
 
 function updateCollectionKpis() {
@@ -527,9 +613,10 @@ function renderCollectionList() {
 
   const filtered = getFilteredCollectionItems();
 
-  // EXPANSIONS LIST VIEW
+  // EXPANSIONS LIST VIEW (GROUPED BY PARENT SET)
   if (!colActiveSetCode && !colActiveBinderId && colViewTab === "sets") {
     container.classList.remove("in-set-view");
+    ensureScryfallSetsMeta();
 
     const bySet = new Map();
     for (const it of filtered) {
@@ -551,31 +638,102 @@ function renderCollectionList() {
       if (p !== null) sec.value += p * qty;
     }
 
-    const setsList = Array.from(bySet.values()).sort((a, b) =>
+    const groupsMap = new Map();
+    for (const sec of bySet.values()) {
+      const root = resolveSetGroupRoot(sec.code, sec.name, bySet);
+      if (!groupsMap.has(root.key)) {
+        groupsMap.set(root.key, {
+          key: root.key,
+          code: root.code,
+          name: root.name,
+          copies: 0,
+          value: 0,
+          children: [],
+        });
+      }
+      const grp = groupsMap.get(root.key);
+      grp.copies += sec.copies;
+      grp.value += sec.value;
+      grp.children.push(sec);
+    }
+
+    const groupsList = Array.from(groupsMap.values()).sort((a, b) =>
       a.name.localeCompare(b.name, "en")
     );
 
-    if (!setsList.length) {
+    if (!groupsList.length) {
       container.innerHTML = `<p class="muted">No sets match your search.</p>`;
       return;
     }
 
-    container.innerHTML = setsList
-      .map(
-        (sec) => `
-          <div class="col-set-card" onclick="openCollectionSet('${escapeHtml(sec.code)}')">
-            <div class="col-set-card-left">
-              <span class="col-set-code">${escapeHtml(sec.code)}</span>
-              <span class="col-set-card-name">${escapeHtml(sec.name)}</span>
+    const hasSearchQuery = Boolean(($("col-search-input")?.value || "").trim());
+
+    container.innerHTML = groupsList
+      .map((grp) => {
+        if (grp.children.length === 1) {
+          const sec = grp.children[0];
+          return `
+            <div class="col-set-card" onclick="openCollectionSet('${escapeHtml(sec.code)}')">
+              <div class="col-set-card-left">
+                <span class="col-set-code">${escapeHtml(sec.code)}</span>
+                <span class="col-set-card-name">${escapeHtml(sec.name)}</span>
+              </div>
+              <span class="col-set-card-meta">${sec.copies} · € ${sec.value.toFixed(2)}</span>
             </div>
-            <span class="col-set-card-meta">${sec.copies} · € ${sec.value.toFixed(2)}</span>
+          `;
+        }
+
+        grp.children.sort((a, b) => {
+          if (a.code === grp.code) return -1;
+          if (b.code === grp.code) return 1;
+          return a.name.localeCompare(b.name, "en");
+        });
+
+        const isOpen = hasSearchQuery || colExpandedSetGroups.has(grp.key);
+        const mainCode = grp.children.some((c) => c.code === grp.code)
+          ? grp.code
+          : grp.children[0].code;
+
+        const childrenHtml = isOpen
+          ? `<div class="col-set-children">
+              ${grp.children
+                .map(
+                  (sec) => `
+                    <div class="col-set-card is-child" onclick="openCollectionSet('${escapeHtml(sec.code)}')">
+                      <div class="col-set-card-left">
+                        <span class="col-set-code">${escapeHtml(sec.code)}</span>
+                        <span class="col-set-card-name">${escapeHtml(sec.name)}</span>
+                      </div>
+                      <span class="col-set-card-meta">${sec.copies} · € ${sec.value.toFixed(2)}</span>
+                    </div>
+                  `
+                )
+                .join("")}
+            </div>`
+          : "";
+
+        return `
+          <div class="col-set-group ${isOpen ? "is-open" : ""}">
+            <div class="col-set-card is-group-parent" onclick="toggleCollectionSetGroup('${escapeHtml(grp.key)}')">
+              <div class="col-set-card-left">
+                <span class="col-set-code">${escapeHtml(mainCode)}</span>
+                <div class="col-set-group-title-wrap">
+                  <span class="col-set-card-name">${escapeHtml(grp.name)}</span>
+                  <span class="col-set-subcount">${grp.children.length} sets</span>
+                </div>
+              </div>
+              <div class="col-set-group-right">
+                <span class="col-set-card-meta">${grp.copies} · € ${grp.value.toFixed(2)}</span>
+                <span class="col-set-caret">${isOpen ? "▴" : "▾"}</span>
+              </div>
+            </div>
+            ${childrenHtml}
           </div>
-        `
-      )
+        `;
+      })
       .join("");
     return;
   }
-
   container.classList.add("in-set-view");
 
   let backBarHtml = "";
