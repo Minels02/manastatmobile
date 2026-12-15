@@ -1,19 +1,64 @@
-// ---- PROFILE PAGE (ENGLISH + SHOWCASE / WISHLIST TABS) ----
+// ---- PROFILE PAGE (ENGLISH + SHOWCASE / WISHLIST + EDIT PROFILE) ----
+let myProfileData = null;
 let myProfileShowcase = [];
 let myProfileWishlist = [];
 let myProfileCardsTab = "showcase";
 
+function getShowcaseCardImg(card) {
+  if (!card) return "";
+  if (card.image_url) return card.image_url;
+  if (card.card_image_url) return card.card_image_url;
+  if (card.image_uris?.normal) return card.image_uris.normal;
+  if (card.image_uris?.large) return card.image_uris.large;
+  if (Array.isArray(card.card_faces) && card.card_faces[0]?.image_uris?.normal) {
+    return card.card_faces[0].image_uris.normal;
+  }
+  return "";
+}
+
 function renderMyProfileCardsGrid() {
   const flexGrid = $("profile-flex-grid");
+  if (!flexGrid) return;
+
   if (myProfileCardsTab === "wishlist") {
     renderCardGridInto(flexGrid, myProfileWishlist, "No cards in your wishlist yet.");
-  } else {
-    renderCardGridInto(
-      flexGrid,
-      myProfileShowcase.slice(0, 4),
-      "No showcase cards yet (you can add them from the desktop app)."
-    );
+    return;
   }
+
+  // Interactive 4-slot Showcase on own profile
+  const slots = [];
+  for (let i = 0; i < 4; i++) {
+    const c = myProfileShowcase[i] || null;
+    if (!c) {
+      slots.push(`
+        <div class="flex-card-slot is-empty" onclick="openShowcasePicker(${i})">
+          <span class="flex-empty-plus">+</span>
+          <span class="flex-empty-label">Add Card</span>
+        </div>
+      `);
+    } else {
+      const img = getShowcaseCardImg(c);
+      const isFoil = Boolean(c.foil);
+      const setInfo = [
+        (c.set_code || c.set || "").toUpperCase(),
+        c.collector_number ? `#${c.collector_number}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      slots.push(`
+        <div class="flex-card-slot ${isFoil ? "is-foil" : ""}" onclick="openShowcasePicker(${i})">
+          <div class="flex-card-img-wrap">
+            <span class="flex-edit-badge">✎</span>
+            ${isFoil ? `<span class="flex-foil-badge">✨ Foil</span>` : ""}
+            ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(c.name || "Card")}" loading="lazy" />` : ""}
+          </div>
+          <div class="flex-card-name">${escapeHtml(c.name || "Card")}</div>
+          ${setInfo ? `<div class="flex-card-set">${escapeHtml(setInfo)}</div>` : ""}
+        </div>
+      `);
+    }
+  }
+  flexGrid.innerHTML = slots.join("");
 }
 
 $("btn-profile-tab-showcase")?.addEventListener("click", () => {
@@ -92,6 +137,7 @@ async function loadProfile() {
     .eq("id", uid)
     .maybeSingle();
   const profile = profRes.data || {};
+  myProfileData = profile;
 
   const [decksRes, mpRes, friendsRes, wishlistCards] = await Promise.all([
     sb.from("decks").select("id, name, type, format").eq("owner_id", uid),
@@ -212,7 +258,7 @@ async function loadProfile() {
   $("profile-fav-deck-sub").textContent = favDeckSub;
 
   myProfileShowcase = Array.isArray(profile.favorite_cards)
-    ? profile.favorite_cards.filter((c) => c && (c.name || c.image_url || c.card_image_url))
+    ? profile.favorite_cards.filter((c) => c && (c.name || c.image_url || c.card_image_url)).slice(0, 4)
     : [];
   myProfileWishlist = wishlistCards;
   renderMyProfileCardsGrid();
@@ -235,6 +281,395 @@ $("settings-modal")?.addEventListener("click", (e) => {
 
 $("btn-logout")?.addEventListener("click", () => {
   $("settings-modal")?.classList.add("hidden");
+});
+
+// ---- EDIT PROFILE MODAL ----
+let editProfilePendingFile = null;
+let editProfileRemoveAvatar = false;
+
+function renderEditProfileAvatarPreview(url, nickname) {
+  const box = $("edit-prof-avatar-preview");
+  const removeBtn = $("btn-edit-prof-remove-avatar");
+  if (!box) return;
+  if (url) {
+    box.innerHTML = `<img src="${escapeHtml(url)}" alt="Avatar preview" />`;
+    removeBtn?.classList.remove("hidden");
+  } else {
+    const initial = ((nickname || "P").trim().slice(0, 1) || "P").toUpperCase();
+    box.textContent = initial;
+    removeBtn?.classList.add("hidden");
+  }
+}
+
+function openEditProfileModal() {
+  if (!currentUser) return;
+  $("settings-modal")?.classList.add("hidden");
+  editProfilePendingFile = null;
+  editProfileRemoveAvatar = false;
+
+  const nick =
+    (myProfileData?.nickname || "").trim() ||
+    (currentUser.email || "Player").split("@")[0];
+  const bio = (myProfileData?.bio || "").trim();
+  const avatarUrl = (myProfileData?.avatar_url || "").trim();
+
+  if ($("edit-prof-nickname")) $("edit-prof-nickname").value = nick;
+  if ($("edit-prof-bio")) $("edit-prof-bio").value = bio;
+  if ($("edit-prof-avatar-file")) $("edit-prof-avatar-file").value = "";
+  setStatus($("edit-prof-status"), "");
+  renderEditProfileAvatarPreview(avatarUrl, nick);
+
+  $("edit-profile-modal")?.classList.remove("hidden");
+}
+
+function closeEditProfileModal() {
+  $("edit-profile-modal")?.classList.add("hidden");
+  editProfilePendingFile = null;
+  editProfileRemoveAvatar = false;
+}
+
+$("btn-open-edit-profile")?.addEventListener("click", openEditProfileModal);
+$("btn-close-edit-profile")?.addEventListener("click", closeEditProfileModal);
+$("btn-cancel-edit-profile")?.addEventListener("click", closeEditProfileModal);
+
+$("edit-profile-modal")?.addEventListener("click", (e) => {
+  if (e.target === $("edit-profile-modal")) closeEditProfileModal();
+});
+
+$("btn-edit-prof-upload")?.addEventListener("click", () => {
+  $("edit-prof-avatar-file")?.click();
+});
+
+$("edit-prof-avatar-file")?.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    setStatus($("edit-prof-status"), "Image must be smaller than 5 MB.", "err");
+    e.target.value = "";
+    return;
+  }
+  setStatus($("edit-prof-status"), "");
+  editProfilePendingFile = file;
+  editProfileRemoveAvatar = false;
+  const localUrl = URL.createObjectURL(file);
+  renderEditProfileAvatarPreview(localUrl, $("edit-prof-nickname")?.value || "P");
+});
+
+$("btn-edit-prof-remove-avatar")?.addEventListener("click", () => {
+  editProfilePendingFile = null;
+  editProfileRemoveAvatar = true;
+  if ($("edit-prof-avatar-file")) $("edit-prof-avatar-file").value = "";
+  renderEditProfileAvatarPreview("", $("edit-prof-nickname")?.value || "P");
+});
+
+$("btn-save-edit-profile")?.addEventListener("click", async () => {
+  if (!currentUser) return;
+  const nick = ($("edit-prof-nickname")?.value || "").trim();
+  const bio = ($("edit-prof-bio")?.value || "").trim();
+  const statusEl = $("edit-prof-status");
+  const saveBtn = $("btn-save-edit-profile");
+
+  if (!nick) {
+    setStatus(statusEl, "Nickname cannot be empty.", "err");
+    return;
+  }
+
+  if (saveBtn) saveBtn.disabled = true;
+  setStatus(statusEl, "Saving profile...");
+
+  try {
+    let avatarUrl = (myProfileData?.avatar_url || "").trim() || null;
+
+    if (editProfileRemoveAvatar) {
+      avatarUrl = null;
+    } else if (editProfilePendingFile) {
+      const ext = (editProfilePendingFile.name.split(".").pop() || "jpg")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "") || "jpg";
+      const filePath = `${currentUser.id}/avatar_${Date.now()}.${ext}`;
+
+      const { error: upErr } = await sb.storage
+        .from("avatars")
+        .upload(filePath, editProfilePendingFile, {
+          upsert: true,
+          contentType: editProfilePendingFile.type || "image/jpeg",
+        });
+
+      if (upErr) throw new Error(upErr.message || "Avatar upload failed.");
+
+      const { data: pubData } = sb.storage.from("avatars").getPublicUrl(filePath);
+      avatarUrl = pubData?.publicUrl || avatarUrl;
+    }
+
+    const { error } = await sb
+      .from("profiles")
+      .update({
+        nickname: nick,
+        bio: bio,
+        avatar_url: avatarUrl,
+      })
+      .eq("id", currentUser.id);
+
+    if (error) throw new Error(error.message || "Failed to update profile.");
+
+    closeEditProfileModal();
+    await loadProfile();
+  } catch (err) {
+    setStatus(statusEl, err.message || "Error saving profile.", "err");
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+});
+
+// ---- SHOWCASE CARD PICKER MODAL ----
+let showcaseEditSlotIndex = 0;
+let showcaseSearchCards = [];
+let showcasePrintings = [];
+let showcaseSelectedCard = null;
+
+function syncShowcasePickerPreview() {
+  const imgUrl = getShowcaseCardImg(showcaseSelectedCard);
+  const isFoil = $("showcase-finish-select")?.value === "foil";
+
+  if ($("showcase-preview-img")) $("showcase-preview-img").src = imgUrl;
+  if ($("showcase-card-name")) {
+    $("showcase-card-name").textContent = showcaseSelectedCard?.name || "Card";
+  }
+  $("showcase-preview-wrap")?.classList.toggle("is-foil", isFoil);
+  $("showcase-preview-foil-badge")?.classList.toggle("hidden", !isFoil);
+}
+
+async function loadShowcasePrintings(cardObj, preferredScryfallId = "") {
+  const sel = $("showcase-edition-select");
+  if (!sel || !cardObj?.name) return;
+
+  sel.innerHTML = `<option value="">Loading printings...</option>`;
+  showcasePrintings = [];
+
+  try {
+    const uri =
+      cardObj.prints_search_uri ||
+      `https://api.scryfall.com/cards/search?order=released&q=${encodeURIComponent(
+        `!"${cardObj.name}"`
+      )}&unique=prints`;
+    const res = await fetch(uri);
+    const json = await res.json();
+    const list = (json.data || []).filter((p) => Boolean(getShowcaseCardImg(p)));
+
+    if (!list.length) {
+      sel.innerHTML = `<option value="">Default printing</option>`;
+      return;
+    }
+
+    showcasePrintings = list;
+    let selectedIdx = 0;
+    if (preferredScryfallId) {
+      const found = list.findIndex((p) => p.id === preferredScryfallId);
+      if (found >= 0) selectedIdx = found;
+    }
+
+    sel.innerHTML = list
+      .map((p, idx) => {
+        const label = `${(p.set || "").toUpperCase()} #${p.collector_number || ""} — ${p.set_name || ""}`;
+        return `<option value="${idx}" ${idx === selectedIdx ? "selected" : ""}>${escapeHtml(label)}</option>`;
+      })
+      .join("");
+
+    showcaseSelectedCard = list[selectedIdx];
+    syncShowcasePickerPreview();
+  } catch (_err) {
+    sel.innerHTML = `<option value="">Current printing</option>`;
+  }
+}
+
+window.openShowcasePicker = async function (slotIdx) {
+  showcaseEditSlotIndex = slotIdx;
+  showcaseSearchCards = [];
+  showcasePrintings = [];
+  showcaseSelectedCard = null;
+
+  const existing = myProfileShowcase[slotIdx] || null;
+  if ($("showcase-picker-title")) {
+    $("showcase-picker-title").textContent = `Showcase Slot #${slotIdx + 1}`;
+  }
+  setStatus($("showcase-picker-status"), "");
+  if ($("showcase-search-results")) $("showcase-search-results").innerHTML = "";
+  if ($("showcase-search-input")) $("showcase-search-input").value = "";
+  $("btn-showcase-remove-slot")?.classList.toggle("hidden", !existing);
+
+  if (existing) {
+    showcaseSelectedCard = { ...existing };
+    if ($("showcase-finish-select")) {
+      $("showcase-finish-select").value = existing.foil ? "foil" : "nonfoil";
+    }
+    $("showcase-search-step")?.classList.add("hidden");
+    $("showcase-card-picker")?.classList.remove("hidden");
+    syncShowcasePickerPreview();
+    $("showcase-picker-modal")?.classList.remove("hidden");
+    await loadShowcasePrintings(existing, existing.scryfall_id || "");
+  } else {
+    $("showcase-card-picker")?.classList.add("hidden");
+    $("showcase-search-step")?.classList.remove("hidden");
+    $("showcase-picker-modal")?.classList.remove("hidden");
+    setTimeout(() => $("showcase-search-input")?.focus(), 80);
+  }
+};
+
+function closeShowcasePicker() {
+  $("showcase-picker-modal")?.classList.add("hidden");
+}
+
+$("btn-close-showcase-picker")?.addEventListener("click", closeShowcasePicker);
+$("showcase-picker-modal")?.addEventListener("click", (e) => {
+  if (e.target === $("showcase-picker-modal")) closeShowcasePicker();
+});
+
+async function runShowcaseCardSearch() {
+  const q = ($("showcase-search-input")?.value || "").trim();
+  const statusEl = $("showcase-picker-status");
+  const gridEl = $("showcase-search-results");
+  if (!q || !gridEl) return;
+
+  setStatus(statusEl, "Searching Scryfall...");
+  gridEl.innerHTML = "";
+
+  try {
+    const res = await fetch(
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards`
+    );
+    const json = await res.json();
+    const cards = (json.data || []).filter((c) => Boolean(getShowcaseCardImg(c))).slice(0, 24);
+    showcaseSearchCards = cards;
+
+    if (!cards.length) {
+      setStatus(statusEl, "No cards found.", "err");
+      return;
+    }
+
+    setStatus(statusEl, "");
+    gridEl.innerHTML = cards
+      .map((c, idx) => {
+        const img = getShowcaseCardImg(c);
+        return `
+          <div class="deck-search-tile">
+            <img src="${escapeHtml(img)}" alt="${escapeHtml(c.name || "Card")}" class="deck-search-tile-img" loading="lazy" />
+            <div class="deck-search-tile-name">${escapeHtml(c.name || "")}</div>
+            <button type="button" class="deck-add-btn" onclick="selectShowcaseSearchCard(${idx})">Select</button>
+          </div>
+        `;
+      })
+      .join("");
+  } catch (_err) {
+    setStatus(statusEl, "Error searching Scryfall.", "err");
+  }
+}
+
+window.selectShowcaseSearchCard = async function (idx) {
+  const card = showcaseSearchCards[idx];
+  if (!card) return;
+
+  showcaseSelectedCard = card;
+  if ($("showcase-finish-select")) $("showcase-finish-select").value = "nonfoil";
+  $("showcase-search-step")?.classList.add("hidden");
+  $("showcase-card-picker")?.classList.remove("hidden");
+  setStatus($("showcase-picker-status"), "");
+  syncShowcasePickerPreview();
+  await loadShowcasePrintings(card, card.id || "");
+};
+
+$("btn-showcase-search")?.addEventListener("click", runShowcaseCardSearch);
+$("showcase-search-input")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    runShowcaseCardSearch();
+  }
+});
+
+$("showcase-edition-select")?.addEventListener("change", (e) => {
+  const idx = parseInt(e.target.value, 10);
+  if (!Number.isNaN(idx) && showcasePrintings[idx]) {
+    showcaseSelectedCard = showcasePrintings[idx];
+    syncShowcasePickerPreview();
+  }
+});
+
+$("showcase-finish-select")?.addEventListener("change", syncShowcasePickerPreview);
+
+$("btn-showcase-picker-back")?.addEventListener("click", () => {
+  $("showcase-card-picker")?.classList.add("hidden");
+  $("showcase-search-step")?.classList.remove("hidden");
+  setStatus($("showcase-picker-status"), "");
+  setTimeout(() => $("showcase-search-input")?.focus(), 60);
+});
+
+async function persistShowcaseCards(nextCards) {
+  const clean = (nextCards || []).filter(Boolean).slice(0, 4);
+  const { error } = await sb
+    .from("profiles")
+    .update({ favorite_cards: clean })
+    .eq("id", currentUser.id);
+  if (error) throw new Error(error.message || "Failed to save showcase.");
+  myProfileShowcase = clean;
+  if (myProfileData) myProfileData.favorite_cards = clean;
+  renderMyProfileCardsGrid();
+}
+
+$("btn-showcase-picker-save")?.addEventListener("click", async () => {
+  if (!currentUser || !showcaseSelectedCard) return;
+  const saveBtn = $("btn-showcase-picker-save");
+  const statusEl = $("showcase-picker-status");
+  if (saveBtn) saveBtn.disabled = true;
+  setStatus(statusEl, "Saving...");
+
+  try {
+    const imgUrl = getShowcaseCardImg(showcaseSelectedCard);
+    const isFoil = $("showcase-finish-select")?.value === "foil";
+    const entry = {
+      scryfall_id: showcaseSelectedCard.id || showcaseSelectedCard.scryfall_id || "",
+      name: showcaseSelectedCard.name || "Card",
+      set_code: (showcaseSelectedCard.set || showcaseSelectedCard.set_code || "").toUpperCase(),
+      set_name: showcaseSelectedCard.set_name || "",
+      collector_number: showcaseSelectedCard.collector_number || "",
+      image_url: imgUrl,
+      card_image_url: imgUrl,
+      foil: isFoil,
+    };
+
+    const next = [...myProfileShowcase];
+    if (showcaseEditSlotIndex < next.length) {
+      next[showcaseEditSlotIndex] = entry;
+    } else {
+      next.push(entry);
+    }
+
+    await persistShowcaseCards(next);
+    closeShowcasePicker();
+  } catch (err) {
+    setStatus(statusEl, err.message || "Error saving showcase.", "err");
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+});
+
+$("btn-showcase-remove-slot")?.addEventListener("click", async () => {
+  if (!currentUser) return;
+  const btn = $("btn-showcase-remove-slot");
+  const statusEl = $("showcase-picker-status");
+  if (btn) btn.disabled = true;
+  setStatus(statusEl, "Removing...");
+
+  try {
+    const next = [...myProfileShowcase];
+    if (showcaseEditSlotIndex >= 0 && showcaseEditSlotIndex < next.length) {
+      next.splice(showcaseEditSlotIndex, 1);
+    }
+    await persistShowcaseCards(next);
+    closeShowcasePicker();
+  } catch (err) {
+    setStatus(statusEl, err.message || "Error removing card.", "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 // ---- DECKS KPI SHORTCUT (GO TO DECKS TAB) ----
